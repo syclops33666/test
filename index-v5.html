@@ -1,0 +1,3418 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Smart Attendance – University Platform</title>
+
+  <!-- Google Fonts: Inter (EN) & Cairo (AR) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            darkbg: '#0f1318',
+            darkcard: '#181d24',
+            darkline: '#2a313b',
+            accent: '#2457d6',
+            accentlight: '#6e96ff',
+            okgreen: '#5fd68a',
+            badred: '#ff8d85',
+            warnamber: '#f5b942',
+          },
+          fontFamily: {
+            sans: ['Inter', 'Cairo', 'system-ui', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- External Libraries: QRCode.js, jsQR, SheetJS (xlsx) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" defer></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js" defer></script>
+
+  <style>
+    /* Base smooth transitions and custom scrollbars */
+    html[dir="rtl"] body { font-family: 'Cairo', 'Inter', system-ui, sans-serif; }
+    html[dir="ltr"] body { font-family: 'Inter', 'Cairo', system-ui, sans-serif; }
+
+    /* QR container ensures crisp white quiet zone for reliable scanning */
+    .qr-container img, .qr-container canvas {
+      margin: 0 auto;
+      max-width: 100%;
+      height: auto !important;
+      display: block;
+    }
+
+    /* Scanning reticle animation */
+    @keyframes scanline {
+      0% { transform: translateY(0%); opacity: 0.9; }
+      50% { transform: translateY(180px); opacity: 1; }
+      100% { transform: translateY(0%); opacity: 0.9; }
+    }
+    .animate-scanline {
+      animation: scanline 2.2s ease-in-out infinite;
+    }
+
+    /* Subtle pulse for live indicator */
+    @keyframes livepulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.15); }
+    }
+    .animate-live {
+      animation: livepulse 1.5s infinite;
+    }
+
+    /* Subtle, tactile human motion (fast, low-amplitude, zero neon/bounce) */
+    button:not(:disabled) {
+      transition: transform 140ms cubic-bezier(0.2, 0, 0, 1), background-color 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease;
+    }
+    button:not(:disabled):active {
+      transform: scale(0.98);
+    }
+    @keyframes rowEnter {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .row-enter {
+      animation: rowEnter 180ms cubic-bezier(0.2, 0, 0, 1) both;
+    }
+    @keyframes checkDraw {
+      from { stroke-dashoffset: 24; }
+      to { stroke-dashoffset: 0; }
+    }
+    .check-stroke {
+      stroke-dasharray: 24;
+      stroke-dashoffset: 0;
+      animation: checkDraw 320ms cubic-bezier(0.2, 0, 0, 1) both;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      button, .row-enter, .check-stroke, .animate-scanline, .animate-live {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+
+    /* Prevent iOS Safari automatic zoom when focusing inputs/selects (<16px triggers zoom) */
+    @media screen and (max-width: 768px) {
+      input[type="text"],
+      input[type="email"],
+      input[type="password"],
+      input[type="number"],
+      input[type="search"],
+      select,
+      textarea {
+        font-size: 16px !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-[#fafafa] dark:bg-[#0c0c0e] text-[#18181b] dark:text-[#f4f4f5] min-h-screen transition-colors duration-200 selection:bg-[#6e1d2c]/20 dark:selection:bg-[#e17b8e]/25">
+
+  <!-- ===================== TOP NAVBAR ===================== -->
+  <header class="sticky top-0 z-40 backdrop-blur-md bg-white/90 dark:bg-[#141417]/90 border-b border-[#e4e4e7] dark:border-[#26262b]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand (Triple-click icon opens Lecturer PIN modal) -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div id="brandLogo" class="w-9 h-9 rounded-xl bg-[#6e1d2c] dark:bg-[#8f2639] flex items-center justify-center text-white shadow-md shrink-0 select-none cursor-default">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 7h3v3H7V7zm7 0h3v3h-3V7zm-7 7h3v3H7v-3zm7 0h3v3h-3v-3z" />
+          </svg>
+        </div>
+        <div class="truncate">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight truncate" data-i18n="appTitle">Smart Attendance</h1>
+          <p class="text-[11px] text-[#52525b] dark:text-[#a1a1aa] hidden sm:block" data-i18n="appSubtitle">KSUI Attendance</p>
+        </div>
+      </div>
+
+      <!-- Role Switcher (Center - Hidden in Student-Only Mode) -->
+      <div id="desktopRoleSwitcher" class="hidden items-center bg-[#fafafa] dark:bg-[#0c0c0e] p-1 rounded-xl border border-[#e4e4e7] dark:border-[#26262b]">
+        <button id="navLecturer" class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all bg-[#6e1d2c] dark:bg-[#8f2639] text-white shadow-sm" data-i18n="lecturerDashboard">Lecturer Dashboard</button>
+        <button id="navStudent" class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all text-[#52525b] dark:text-[#a1a1aa] hover:text-[#18181b] dark:hover:text-white" data-i18n="studentCheckin">Student Check-in</button>
+      </div>
+
+      <!-- Utility Controls (Right) -->
+      <div class="flex items-center gap-2">
+        <!-- Demo Tools Button (Lecturer Only) -->
+        <button id="btnDemoDrawer" class="hidden px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#f5b942]/50 bg-[#f5b942]/10 text-[#b57c00] dark:text-[#f5b942] hover:bg-[#f5b942]/20 transition items-center gap-1.5" title="Testing & Simulation Tools">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
+          <span class="hidden sm:inline" data-i18n="demoTools">Test Tools</span>
+        </button>
+
+        <!-- Lock Lecturer Dashboard Button (Lecturer Only) -->
+        <button id="btnLockLecturer" class="hidden px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#ff8d85]/50 bg-[#ff8d85]/10 text-[#b3261e] dark:text-[#ff8d85] hover:bg-[#ff8d85]/20 transition items-center gap-1" title="Lock Lecturer Dashboard">
+          
+          <span class="hidden sm:inline" data-i18n="lockDashboard">Lock</span>
+        </button>
+
+        <!-- Language Toggle -->
+        <button id="btnLang" class="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-[#e4e4e7] dark:border-[#26262b] bg-[#fafafa] dark:bg-[#0c0c0e] hover:border-[#6e1d2c] dark:hover:border-[#e17b8e] transition">
+          العربية
+        </button>
+
+        <!-- Theme Toggle -->
+        <button id="btnTheme" class="p-2 rounded-xl border border-[#e4e4e7] dark:border-[#26262b] bg-[#fafafa] dark:bg-[#0c0c0e] hover:border-[#6e1d2c] dark:hover:border-[#e17b8e] transition" aria-label="Toggle Theme">
+          <svg id="iconSun" class="w-4 h-4 text-[#f5b942]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+          <svg id="iconMoon" class="w-4 h-4 text-[#6e96ff] hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+        </button>
+
+        <!-- Auth / Sync Status Pill -->
+        <button id="btnAuthModal" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-[#e4e4e7] dark:border-[#26262b] bg-[#fafafa] dark:bg-[#0c0c0e] hover:border-[#6e1d2c] dark:hover:border-[#e17b8e] transition">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-[#f5b942]"></span>
+          <span id="authLabel" data-i18n="connecting">Connecting...</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Role Switcher (Hidden in Student-Only Mode) -->
+    <div id="mobileRoleSwitcher" class="hidden px-4 pb-3 gap-2">
+      <button id="navLecturerMob" class="flex-1 py-2 rounded-xl text-xs font-semibold bg-[#6e1d2c] dark:bg-[#8f2639] text-white" data-i18n="lecturerDashboard">Lecturer Dashboard</button>
+      <button id="navStudentMob" class="flex-1 py-2 rounded-xl text-xs font-semibold bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] text-[#52525b] dark:text-[#a1a1aa]" data-i18n="studentCheckin">Student Check-in</button>
+    </div>
+  </header>
+
+  <!-- ===================== MAIN CONTAINER ===================== -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+    <!-- ========================================================== -->
+    <!--                  LECTURER DASHBOARD VIEW                   -->
+    <!-- ========================================================== -->
+    <section id="viewLecturer" class="hidden space-y-6">
+
+      <!-- Top Session Header & Controls -->
+      <div class="bg-white dark:bg-[#141417] border border-[#e4e4e7] dark:border-[#26262b] rounded-2xl p-5 shadow-sm">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <span class="text-xs font-semibold uppercase tracking-wider text-[#52525b] dark:text-[#a1a1aa]" data-i18n="sessionCodeLabel">Session</span>
+              <span id="lecSessionCode" class="font-mono text-lg font-extrabold px-2.5 py-0.5 rounded-lg bg-[#6e1d2c] dark:bg-[#8f2639]/10 dark:bg-[#8f2639]/20 text-[#6e1d2c] dark:text-[#e17b8e]">----</span>
+              <span id="lecStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#dde2e8]/60 dark:bg-[#2a313b] text-[#52525b] dark:text-[#a1a1aa]">
+                <span class="w-2 h-2 rounded-full bg-current"></span>
+                <span id="lecStatusText" data-i18n="notStarted">Not Started</span>
+              </span>
+              <span id="lecSpotBadge" class="hidden inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#f5b942]/20 text-[#b57c00] dark:text-[#f5b942]">
+                <span class="w-2 h-2 rounded-full bg-[#f5b942] animate-live"></span>
+                <span data-i18n="spotCheckActive">Spot-Check Active</span>
+              </span>
+            </div>
+            <div class="text-sm text-[#52525b] dark:text-[#a1a1aa] flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span id="lecCourseSummary" data-i18n="configureBelow">Configure lecture details below and start a live session.</span>
+              <span id="lecTimerWrap" class="hidden font-mono font-bold text-[#6e1d2c] dark:text-[#e17b8e]">
+                ⏱ <span id="lecCountdown">15:00</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnStartEnd" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-[#6e1d2c] dark:bg-[#8f2639] hover:bg-[#581623] dark:hover:bg-[#a62d43] text-white shadow-sm transition flex items-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <span id="btnStartEndText" data-i18n="startSession">Start Session</span>
+            </button>
+            <button id="btnExtend" disabled class="px-3.5 py-2.5 rounded-xl text-sm font-semibold border border-[#e4e4e7] dark:border-[#26262b] hover:border-[#6e1d2c] dark:hover:border-[#e17b8e] disabled:opacity-40 transition" data-i18n="extend5Min">+5 Min</button>
+            <button id="btnSpotCheck" disabled class="px-3.5 py-2.5 rounded-xl text-sm font-semibold border border-[#f5b942]/60 text-[#b57c00] dark:text-[#f5b942] bg-[#f5b942]/10 hover:bg-[#f5b942]/20 disabled:opacity-40 transition" data-i18n="triggerSpotCheck">Start Spot-Check</button>
+            <button id="btnProjector" disabled class="px-3.5 py-2.5 rounded-xl text-sm font-semibold border border-[#6e1d2c]/45 dark:border-[#e17b8e]/45 text-[#6e1d2c] dark:text-[#e17b8e] hover:bg-[#6e1d2c] dark:bg-[#8f2639]/10 disabled:opacity-40 transition flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
+              <span data-i18n="projectorMode">Projector</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Session Configuration Form (Collapsible when active) -->
+        <div id="sessionConfigPanel" class="mt-5 pt-5 border-t border-[#e4e4e7] dark:border-[#26262b] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-[#52525b] dark:text-[#a1a1aa] mb-1" data-i18n="courseName">Course Name</label>
+            <input id="cfgCourse" type="text" value="CS301 – Distributed Systems" class="w-full px-3 py-2 rounded-xl text-sm bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] focus:outline-none focus:border-[#6e1d2c] dark:focus:border-[#e17b8e]" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-[#52525b] dark:text-[#a1a1aa] mb-1" data-i18n="lectureTopic">Lecture Topic / Hall</label>
+            <input id="cfgRoom" type="text" value="Hall B-204 • Consensus" class="w-full px-3 py-2 rounded-xl text-sm bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] focus:outline-none focus:border-[#6e1d2c] dark:focus:border-[#e17b8e]" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-[#52525b] dark:text-[#a1a1aa] mb-1" data-i18n="timeWindow">Time Window (min)</label>
+            <select id="cfgWindow" class="w-full px-3 py-2 rounded-xl text-sm bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] focus:outline-none focus:border-[#6e1d2c] dark:focus:border-[#e17b8e]">
+              <option value="5">5 min</option>
+              <option value="10">10 min</option>
+              <option value="15" selected>15 min</option>
+              <option value="30">30 min</option>
+              <option value="60">60 min</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-[#52525b] dark:text-[#a1a1aa] mb-1" data-i18n="requiredCodes">Consecutive Codes</label>
+            <select id="cfgCodes" class="w-full px-3 py-2 rounded-xl text-sm bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] focus:outline-none focus:border-[#6e1d2c] dark:focus:border-[#e17b8e]">
+              <option value="4">4 codes / 8s</option>
+              <option value="5" selected>5 codes / 8s</option>
+              <option value="6">6 codes / 10s</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-[#52525b] dark:text-[#a1a1aa] mb-1" data-i18n="campusIpRule">Campus WiFi IP Rule</label>
+            <div class="flex items-center gap-2">
+              <input id="cfgIpToggle" type="checkbox" class="w-4 h-4 accent-[#6e1d2c] rounded" title="Optional: Leave unchecked if students use mobile data or iPhone Private Relay" />
+              <input id="cfgIpPrefix" type="text" placeholder="Auto-detected IP" class="w-full px-2.5 py-2 rounded-xl text-xs font-mono bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] focus:outline-none focus:border-[#6e1d2c] dark:focus:border-[#e17b8e]" />
+            </div>
+          </div>
+          <div class="sm:col-span-2 lg:col-span-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2.5 border-t border-[#e4e4e7]/60 dark:border-[#26262b]/60">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2 flex-1">
+              <label for="cfgHwPolicy" class="text-xs font-semibold text-[#18181b] dark:text-[#f4f4f5] whitespace-nowrap" data-i18n="hwPolicyLabel">Anti-Incognito / Proxy Policy:</label>
+              <select id="cfgHwPolicy" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] focus:outline-none focus:border-[#6e1d2c] dark:focus:border-[#e17b8e]">
+                <option value="smart" selected data-i18n="hwPolicySmart">Smart Auto-Block (Blocks Android/PC Incognito • Flags identical iPhones)</option>
+                <option value="strict" data-i18n="hwPolicyStrict">Strict Block All (Blocks Android, PC &amp; iPhone hardware matches)</option>
+                <option value="flag" data-i18n="hwPolicyFlag">Flag &amp; Pair Only (Allow check-in, link pairs &amp; time gaps for review)</option>
+              </select>
+            </div>
+            <span class="text-[11px] text-[#52525b] dark:text-[#a1a1aa]" data-i18n="hwPolicyHint">Smart mode blocks Android Incognito instantly &amp; flags the original student</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dual QR Code Display -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- ① Static QR -->
+        <div class="bg-white dark:bg-[#141417] border border-[#e4e4e7] dark:border-[#26262b] rounded-2xl p-5 flex flex-col items-center text-center shadow-sm">
+          <div class="w-full flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-[#6e1d2c] dark:bg-[#8f2639]/15 text-[#6e1d2c] dark:text-[#e17b8e] flex items-center justify-center text-xs font-extrabold">1</span>
+              <span data-i18n="staticQrTitle">Static QR – Open Check-in Page</span>
+            </h2>
+            <button id="btnCopyLink" class="text-xs font-semibold text-[#6e1d2c] dark:text-[#e17b8e] hover:underline" data-i18n="copyLink">Copy Link</button>
+          </div>
+          <div class="relative w-56 h-56 bg-white rounded-2xl p-3 flex items-center justify-center shadow-inner border border-[#e4e4e7]">
+            <div id="qrStatic" class="qr-container"></div>
+          </div>
+          <p class="mt-3 text-xs text-[#52525b] dark:text-[#a1a1aa] max-w-xs" data-i18n="staticQrDesc">Students scan this once with their normal camera to open the check-in page pre-filled with the session code.</p>
+        </div>
+
+        <!-- ② Live Rotating QR -->
+        <div class="bg-white dark:bg-[#141417] border border-[#e4e4e7] dark:border-[#26262b] rounded-2xl p-5 flex flex-col items-center text-center shadow-sm">
+          <div class="w-full flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-[#5fd68a]/20 text-[#0f7a3b] dark:text-[#5fd68a] flex items-center justify-center text-xs font-extrabold">2</span>
+              <span data-i18n="liveQrTitle">Live Rotating QR – HMAC-SHA256 (1s)</span>
+            </h2>
+            <span class="font-mono text-xs px-2 py-0.5 rounded-md bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b]" id="lecCurToken">——</span>
+          </div>
+          <div class="relative w-56 h-56 bg-white rounded-2xl p-3 flex items-center justify-center shadow-inner border border-[#e4e4e7] overflow-hidden">
+            <div id="qrRotating" class="qr-container"></div>
+            <div id="qrOverlay" class="absolute inset-0 bg-[#18181b]/92 text-white rounded-2xl flex flex-col items-center justify-center p-4 text-center">
+              <svg class="w-8 h-8 mb-2 text-[#6e96ff]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+              <span class="text-sm font-bold" data-i18n="startToShowLive">Start a session to broadcast live cryptographic codes</span>
+            </div>
+          </div>
+          <!-- 1-second visual progress bar -->
+          <div class="w-56 h-1.5 bg-[#dde2e8] dark:bg-[#2a313b] rounded-full mt-3 overflow-hidden">
+            <div id="qrProgressBar" class="h-full bg-[#6e1d2c] dark:bg-[#c95b70] w-0 transition-all duration-100"></div>
+          </div>
+          <p class="mt-2 text-xs text-[#52525b] dark:text-[#a1a1aa] max-w-xs" data-i18n="liveQrDesc">Changes every second. Screenshots expire immediately; students must capture 5 consecutive codes in-browser.</p>
+        </div>
+      </div>
+
+      <!-- KPI Summary Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white dark:bg-[#141417] border border-[#e4e4e7] dark:border-[#26262b] rounded-2xl p-4">
+          <div class="text-xs font-medium text-[#52525b] dark:text-[#a1a1aa]" data-i18n="kpiPresent">Total Present</div>
+          <div id="kpiPresent" class="text-2xl font-extrabold mt-1 text-[#0f7a3b] dark:text-[#5fd68a]">0</div>
+        </div>
+        <div class="bg-white dark:bg-[#141417] border border-[#e4e4e7] dark:border-[#26262b] rounded-2xl p-4">
+          <div class="text-xs font-medium text-[#52525b] dark:text-[#a1a1aa]" data-i18n="kpiSpotChecked">Spot-Checked</div>
+          <div id="kpiSpot" class="text-2xl font-extrabold mt-1 text-[#6e1d2c] dark:text-[#e17b8e]">0%</div>
+        </div>
+        <div class="bg-white dark:bg-[#141417] border border-[#e4e4e7] dark:border-[#26262b] rounded-2xl p-4">
+          <div class="text-xs font-medium text-[#52525b] dark:text-[#a1a1aa]" data-i18n="kpiFlagged">Flagged for Review</div>
+          <div id="kpiFlagged" class="text-2xl font-extrabold mt-1 text-[#b57c00] dark:text-[#f5b942]">0</div>
+        </div>
+        <div class="bg-white dark:bg-[#141417] border border-[#e4e4e7] dark:border-[#26262b] rounded-2xl p-4">
+          <div class="text-xs font-medium text-[#52525b] dark:text-[#a1a1aa]" data-i18n="kpiBlocked">Blocked Attempts</div>
+          <div id="kpiBlocked" class="text-2xl font-extrabold mt-1 text-[#b3261e] dark:text-[#ff8d85]">0</div>
+        </div>
+      </div>
+
+      <!-- Real-Time Attendance Table -->
+      <div class="bg-white dark:bg-[#141417] border border-[#e4e4e7] dark:border-[#26262b] rounded-2xl p-5 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h2 class="text-base font-bold flex items-center gap-2">
+            <span data-i18n="attendanceList">Live Attendance</span>
+            <span id="attCountBadge" class="text-xs font-mono px-2 py-0.5 rounded-full bg-[#6e1d2c] dark:bg-[#8f2639]/15 text-[#6e1d2c] dark:text-[#e17b8e]">0</span>
+          </h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="searchAtt" type="text" placeholder="Search name or ID..." class="px-3 py-1.5 rounded-xl text-xs bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] focus:outline-none focus:border-[#6e1d2c] dark:focus:border-[#e17b8e]" />
+            <select id="filterFaculty" class="px-2.5 py-1.5 rounded-xl text-xs bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b]">
+              <option value="ALL" data-i18n="allFaculties">All Faculties</option>
+              <option value="FLAGGED" data-i18n="flaggedOnly">⚠ Flagged Only</option>
+              <option value="Engineering">Engineering</option>
+              <option value="Computer Science">Computer Science</option>
+              <option value="Pharmacy">Pharmacy</option>
+              <option value="Medicine">Medicine</option>
+              <option value="Business">Business</option>
+              <option value="Science">Science</option>
+              <option value="Other">Other</option>
+            </select>
+            <button id="btnManualAdd" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#6e1d2c] dark:bg-[#8f2639] hover:bg-[#581623] dark:hover:bg-[#a62d43] text-white transition flex items-center gap-1">
+              <span data-i18n="addStudentManual">Add Student</span>
+            </button>
+            <button id="btnExportXlsx" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#0f7a3b] hover:bg-[#0c6330] text-white transition flex items-center gap-1.5">
+              <span data-i18n="exportExcel">Export .xlsx</span>
+            </button>
+            <button id="btnExportCsv" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-[#e4e4e7] dark:border-[#26262b] hover:border-[#6e1d2c] dark:hover:border-[#e17b8e] transition" data-i18n="exportCsv">CSV</button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left rtl:text-right border-collapse">
+            <thead>
+              <tr class="border-b border-[#e4e4e7] dark:border-[#26262b] text-xs uppercase text-[#52525b] dark:text-[#a1a1aa]">
+                <th class="py-2.5 px-3">#</th>
+                <th class="py-2.5 px-3" data-i18n="colName">Student</th>
+                <th class="py-2.5 px-3" data-i18n="colId">ID</th>
+                <th class="py-2.5 px-3" data-i18n="colFaculty">Faculty</th>
+                <th class="py-2.5 px-3" data-i18n="colTime">Check-in</th>
+                <th class="py-2.5 px-3" data-i18n="colSpot">Spot-Check</th>
+                <th class="py-2.5 px-3" data-i18n="colTrust">Trust / Flags</th>
+                <th class="py-2.5 px-3 text-right rtl:text-left" data-i18n="colActions">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="attTableBody" class="divide-y divide-[#dde2e8]/60 dark:divide-[#26262b]/70"></tbody>
+          </table>
+          <div id="attEmptyState" class="py-8 text-center text-sm text-[#52525b] dark:text-[#a1a1aa]" data-i18n="noAttendanceYet">No students have checked in yet.</div>
+        </div>
+      </div>
+
+      <!-- Blocked Attempts & Session History Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Blocked Attempts Audit Log -->
+        <div class="bg-white dark:bg-[#141417] border border-[#e4e4e7] dark:border-[#26262b] rounded-2xl p-5 shadow-sm">
+          <h2 class="text-sm font-bold flex items-center gap-2 mb-3 text-[#b3261e] dark:text-[#ff8d85]">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+            <span data-i18n="blockedAuditLog">Blocked Attempts Audit Log</span>
+            <span id="blockedCountBadge" class="text-xs font-mono px-2 py-0.5 rounded-full bg-[#ff8d85]/15">0</span>
+          </h2>
+          <div id="blockedList" class="space-y-2 max-h-64 overflow-y-auto text-xs">
+            <div class="text-[#52525b] dark:text-[#a1a1aa] py-4 text-center" data-i18n="noBlockedYet">No suspicious or blocked attempts recorded.</div>
+          </div>
+        </div>
+
+        <!-- Past Sessions History -->
+        <div class="bg-white dark:bg-[#141417] border border-[#e4e4e7] dark:border-[#26262b] rounded-2xl p-5 shadow-sm">
+          <h2 class="text-sm font-bold flex items-center gap-2 mb-3">
+            <svg class="w-4 h-4 text-[#6e96ff]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <span data-i18n="pastSessions">Recent Sessions (Cloud Synced)</span>
+          </h2>
+          <div id="sessionHistoryList" class="space-y-2 max-h-64 overflow-y-auto text-xs">
+            <div class="text-[#52525b] dark:text-[#a1a1aa] py-4 text-center" data-i18n="noHistoryYet">Previous sessions will appear here.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================== -->
+    <!--                   STUDENT CHECK-IN VIEW                    -->
+    <!-- ========================================================== -->
+    <section id="viewStudent" class="max-w-xl mx-auto space-y-5">
+
+      <!-- Live Status Indicators -->
+      <div class="grid grid-cols-3 gap-2.5 text-center">
+        <div class="bg-white dark:bg-[#141417] border border-[#e4e4e7] dark:border-[#26262b] rounded-xl p-3">
+          <div class="text-[11px] text-[#52525b] dark:text-[#a1a1aa]" data-i18n="stNetwork">Network</div>
+          <div id="stNetStatus" class="text-xs font-bold mt-0.5 text-[#0f7a3b] dark:text-[#5fd68a] truncate">Campus WiFi</div>
+        </div>
+        <div class="bg-white dark:bg-[#141417] border border-[#e4e4e7] dark:border-[#26262b] rounded-xl p-3">
+          <div class="text-[11px] text-[#52525b] dark:text-[#a1a1aa]" data-i18n="stSession">Session</div>
+          <div id="stSessStatus" class="text-xs font-bold mt-0.5 text-[#52525b] dark:text-[#a1a1aa] truncate">—</div>
+        </div>
+        <div class="bg-white dark:bg-[#141417] border border-[#e4e4e7] dark:border-[#26262b] rounded-xl p-3">
+          <div class="text-[11px] text-[#52525b] dark:text-[#a1a1aa]" data-i18n="stRound">Round</div>
+          <div id="stRoundStatus" class="text-xs font-bold mt-0.5 text-[#6e1d2c] dark:text-[#e17b8e] truncate" data-i18n="roundInitial">Initial</div>
+        </div>
+      </div>
+
+      <!-- Check-in Form Card -->
+      <div class="bg-white dark:bg-[#141417] border border-[#e4e4e7] dark:border-[#26262b] rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
+        <div>
+          <h2 class="text-lg font-bold" data-i18n="studentFormTitle">Student Attendance Check-in</h2>
+          <p class="text-xs text-[#52525b] dark:text-[#a1a1aa] mt-0.5" data-i18n="studentFormSub">Enter your university details, then scan the lecturer's live rotating QR inside this page.</p>
+        </div>
+
+        <!-- iOS In-App Browser Warning Banner -->
+        <div id="inAppBrowserBanner" class="hidden rounded-2xl p-4 text-xs sm:text-sm font-semibold border bg-[#f5b942]/15 border-[#f5b942] text-[#b57c00] dark:text-[#f5b942] space-y-2.5">
+          <div id="inAppBrowserText"></div>
+          <button id="btnCopyPageUrl" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#f5b942] text-[#18181b] hover:opacity-90 transition" data-i18n="copyLinkForSafari">Copy Link to Open in Safari</button>
+        </div>
+
+        <!-- Per-Session Device Lock Banner -->
+        <div id="deviceLockBanner" class="hidden rounded-2xl p-4 text-xs sm:text-sm font-semibold border"></div>
+
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-semibold text-[#52525b] dark:text-[#a1a1aa] mb-1" data-i18n="sessionCodeLabel">Session Code</label>
+            <input id="stSessionCode" type="text" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. KSU-492A" class="w-full px-3.5 py-2.5 rounded-xl text-base sm:text-sm font-mono uppercase bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] focus:outline-none focus:border-[#6e1d2c] dark:focus:border-[#e17b8e]" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-[#52525b] dark:text-[#a1a1aa] mb-1" data-i18n="fullName">Full Name</label>
+              <input id="stName" type="text" autocomplete="name" placeholder="e.g. Ahmed Mohamed" class="w-full px-3.5 py-2.5 rounded-xl text-base sm:text-sm bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] focus:outline-none focus:border-[#6e1d2c] dark:focus:border-[#e17b8e] disabled:opacity-60" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[#52525b] dark:text-[#a1a1aa] mb-1" data-i18n="studentId">Student ID</label>
+              <input id="stId" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="e.g. 202600001" class="w-full px-3.5 py-2.5 rounded-xl text-base sm:text-sm font-mono bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] focus:outline-none focus:border-[#6e1d2c] dark:focus:border-[#e17b8e] disabled:opacity-60" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-[#52525b] dark:text-[#a1a1aa] mb-1" data-i18n="faculty">Faculty</label>
+              <select id="stFaculty" class="w-full px-3.5 py-2.5 rounded-xl text-base sm:text-sm bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] focus:outline-none focus:border-[#6e1d2c] dark:focus:border-[#e17b8e] disabled:opacity-60">
+                <option value="Engineering">Engineering</option>
+                <option value="Computer Science">Computer Science</option>
+                <option value="Pharmacy">Pharmacy</option>
+                <option value="Medicine">Medicine</option>
+                <option value="Business">Business</option>
+                <option value="Science">Science</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Primary Scan Action -->
+        <div class="pt-2 flex flex-col sm:flex-row gap-2.5">
+          <button id="btnOpenCamera" class="flex-1 py-3 px-4 rounded-xl text-sm font-bold bg-[#6e1d2c] dark:bg-[#8f2639] hover:bg-[#581623] dark:hover:bg-[#a62d43] disabled:opacity-40 disabled:cursor-not-allowed text-white shadow-md transition flex items-center justify-center gap-2">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            <span data-i18n="scanLecturerScreen">Scan Lecturer's Screen</span>
+          </button>
+          <button id="btnSimCamera" class="hidden py-3 px-4 rounded-xl text-xs font-semibold border border-[#e4e4e7] dark:border-[#26262b] hover:border-[#6e1d2c] dark:hover:border-[#e17b8e] disabled:opacity-40 transition items-center justify-center gap-1.5" title="Use when testing on a single laptop without a camera">
+            <span data-i18n="simulateScan">Simulate Scan</span>
+          </button>
+        </div>
+
+        <!-- In-Browser Camera Viewfinder -->
+        <div id="cameraPanel" class="hidden space-y-3 pt-2">
+          <div class="relative rounded-2xl overflow-hidden bg-black aspect-[4/3] border border-[#26262b]">
+            <video id="cameraVideo" class="w-full h-full object-cover" autoplay playsinline webkit-playsinline muted></video>
+            <canvas id="cameraCanvas" class="hidden"></canvas>
+            <!-- Scanning Reticle -->
+            <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div class="w-48 h-48 border-2 border-[#6e96ff]/80 rounded-2xl relative overflow-hidden shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]">
+                <div class="w-full h-0.5 bg-[#5fd68a] shadow-[0_0_8px_#5fd68a] animate-scanline"></div>
+              </div>
+            </div>
+            <!-- Live Capture Progress Pill Inside Viewfinder -->
+            <div id="camProgressPill" class="absolute top-3 left-3 px-3 py-1.5 rounded-xl bg-black/70 backdrop-blur-sm text-white font-mono text-xs font-extrabold border border-[#5fd68a]/60 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#5fd68a] animate-live"></span>
+              <span id="camProgressText">0 / 5</span>
+            </div>
+            <!-- Camera Controls Overlay -->
+            <div class="absolute top-3 right-3 flex gap-2">
+              <button id="btnFlipCam" class="p-2 rounded-xl bg-black/60 text-white hover:bg-black/80 text-xs font-semibold backdrop-blur-sm" title="Switch Camera">🔄</button>
+              <button id="btnCloseCam" class="p-2 rounded-xl bg-[#b3261e]/80 text-white hover:bg-[#b3261e] text-xs font-semibold backdrop-blur-sm">✕</button>
+            </div>
+            <div id="camStatusOverlay" class="absolute bottom-3 left-3 right-3 text-center text-xs font-semibold text-white bg-black/60 backdrop-blur-sm py-1.5 px-3 rounded-xl">
+              Point camera at the lecturer's live rotating QR...
+            </div>
+          </div>
+        </div>
+
+        <!-- 5 Interactive Token Progress Chips -->
+        <div id="tokenProgressPanel" class="hidden space-y-2 pt-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-[#52525b] dark:text-[#a1a1aa] font-medium" data-i18n="capturingCodes">Capturing consecutive cryptographic codes...</span>
+            <span id="scanTimerBadge" class="font-mono font-bold text-[#f5b942]">8.0s</span>
+          </div>
+          <div id="tokenChips" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <!-- Feedback Banner / Receipt -->
+        <div id="studentFeedback" class="hidden rounded-2xl p-4 text-sm font-medium"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================== PROJECTOR FULLSCREEN MODAL ===================== -->
+  <div id="projectorModal" class="hidden fixed inset-0 z-50 bg-[#0c0c0e] text-white flex flex-col p-6 sm:p-10">
+    <div class="flex items-center justify-between border-b border-[#26262b] pb-4">
+      <div>
+        <div class="text-xs uppercase tracking-widest text-[#9aa5b3]" id="projCourse">CS301</div>
+        <div class="text-2xl sm:text-3xl font-extrabold flex flex-wrap items-center gap-3">
+          <span>Session:</span>
+          <span id="projCode" class="font-mono text-[#6e96ff]">----</span>
+          <span id="projTimer" class="text-lg font-mono px-3 py-1 rounded-xl bg-[#6e1d2c] dark:bg-[#8f2639]/20 text-[#5fd68a]">15:00</span>
+          <span class="text-lg font-bold px-3.5 py-1 rounded-xl bg-[#5fd68a]/20 border border-[#5fd68a]/40 text-[#5fd68a] flex items-center gap-1.5">
+            
+            <span id="projPresentCount">0</span>
+            <span class="text-xs uppercase tracking-wider font-semibold opacity-90" data-i18n="projPresentLabel">Present</span>
+          </span>
+        </div>
+      </div>
+      <button id="btnCloseProjector" class="px-4 py-2 rounded-xl bg-[#2a313b] hover:bg-[#27272a] text-sm font-bold">✕ Close</button>
+    </div>
+    <div class="flex-1 grid grid-cols-1 md:grid-cols-2 gap-8 items-center justify-items-center py-6">
+      <div class="flex flex-col items-center text-center">
+        <div class="text-lg font-bold mb-4 text-[#9aa5b3]">① Scan Once to Open Site</div>
+        <div class="bg-white p-6 rounded-3xl shadow-2xl">
+          <div id="projQrStatic" class="qr-container"></div>
+        </div>
+      </div>
+      <div class="flex flex-col items-center text-center">
+        <div class="text-lg font-bold mb-4 text-[#5fd68a] flex items-center gap-2">
+          <span class="w-3 h-3 rounded-full bg-[#5fd68a] animate-live"></span>
+          ② Live Rotating QR (1s)
+        </div>
+        <div class="bg-white p-6 rounded-3xl shadow-2xl">
+          <div id="projQrRotating" class="qr-container"></div>
+        </div>
+        <div id="projCurToken" class="mt-4 font-mono text-xl font-bold text-[#6e96ff] tracking-widest">——</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== DEMO / SIMULATION TOOLS DRAWER ===================== -->
+  <div id="demoDrawer" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex justify-end">
+    <div class="w-full max-w-sm bg-white dark:bg-[#141417] h-full p-6 border-l border-[#e4e4e7] dark:border-[#26262b] flex flex-col justify-between overflow-y-auto shadow-2xl">
+      <div class="space-y-5">
+        <div class="flex items-center justify-between border-b border-[#e4e4e7] dark:border-[#26262b] pb-3">
+          <h3 class="font-bold text-base flex items-center gap-2"><span data-i18n="demoDrawerTitle">Security & Demo Tools</span></h3>
+          <button id="btnCloseDemo" class="p-1.5 rounded-lg hover:bg-[#e4e4e7]/60 dark:hover:bg-[#2a313b]">✕</button>
+        </div>
+
+        <p class="text-xs text-[#52525b] dark:text-[#a1a1aa]" data-i18n="demoDrawerDesc">Test anti-cheat layers on a single device without needing multiple phones or leaving campus WiFi.</p>
+
+        <!-- Simulated Network -->
+        <div class="space-y-2">
+          <label class="text-xs font-bold uppercase text-[#52525b] dark:text-[#a1a1aa]" data-i18n="simNetworkLabel">Simulated Network</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="simNetWifi" class="py-2 px-3 rounded-xl text-xs font-bold bg-[#6e1d2c] dark:bg-[#8f2639] text-white">University WiFi</button>
+            <button id="simNetMobile" class="py-2 px-3 rounded-xl text-xs font-semibold border border-[#e4e4e7] dark:border-[#26262b]">Mobile Data (Off-Campus)</button>
+          </div>
+        </div>
+
+        <!-- Attack Simulations -->
+        <div class="space-y-2.5 pt-2 border-t border-[#e4e4e7] dark:border-[#26262b]">
+          <label class="text-xs font-bold uppercase text-[#52525b] dark:text-[#a1a1aa]" data-i18n="attackTests">Anti-Cheat Tests</label>
+          <button id="btnTestReplay" class="w-full py-2.5 px-3 rounded-xl text-xs font-semibold border border-[#ff8d85]/60 text-[#b3261e] dark:text-[#ff8d85] bg-[#ff8d85]/10 hover:bg-[#ff8d85]/20 text-left flex items-center justify-between">
+            <span data-i18n="testReplayBtn">Test Screenshot Replay (Old Codes)</span>
+            <span>→</span>
+          </button>
+          <button id="btnResetDevice" class="w-full py-2.5 px-3 rounded-xl text-xs font-semibold border border-[#e4e4e7] dark:border-[#26262b] hover:border-[#6e1d2c] dark:hover:border-[#e17b8e] text-left flex items-center justify-between">
+            <span data-i18n="resetDeviceBtn">Generate New Device Fingerprint</span>
+            <span>↻</span>
+          </button>
+        </div>
+
+        <!-- Diagnostics -->
+        <div class="p-3 rounded-xl bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] text-[11px] font-mono space-y-1">
+          <div>Device ID: <span id="diagDevice" class="text-[#6e96ff]">—</span></div>
+          <div>HW Signature: <span id="diagHw" class="text-[#f5b942]">—</span></div>
+          <div>Device / OS: <span id="diagOs" class="text-[#eef1f5]">—</span></div>
+          <div>Incognito Check: <span id="diagIncog" class="text-[#5fd68a]">Normal</span></div>
+          <div>Detected IP: <span id="diagIp" class="text-[#5fd68a]">—</span></div>
+          <div>Server Offset: <span id="diagOffset" class="text-[#f5b942]">0ms</span></div>
+          <div>Auth UID: <span id="diagUid" class="text-[#9aa5b3] break-all">—</span></div>
+        </div>
+      </div>
+
+      <div class="text-[11px] text-[#52525b] dark:text-[#a1a1aa] pt-4 border-t border-[#e4e4e7] dark:border-[#26262b]">
+        Smart Attendance v2.0 • HMAC-SHA256 + Firestore Real-Time
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== LECTURER PIN AUTH MODAL ===================== -->
+  <div id="pinModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white dark:bg-[#141417] border border-[#e4e4e7] dark:border-[#26262b] rounded-2xl p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold flex items-center gap-2">
+          
+          <span data-i18n="lecPinTitle">Lecturer Access</span>
+        </h3>
+        <button id="btnCancelPin" class="p-1.5 rounded-lg text-[#52525b] hover:bg-[#e4e4e7]/60 dark:hover:bg-[#2a313b]">✕</button>
+      </div>
+      <p class="text-xs text-[#52525b] dark:text-[#a1a1aa]" data-i18n="lecPinDesc">Enter the lecturer PIN to unlock the dashboard and session controls.</p>
+      <div class="space-y-2">
+        <input id="pinInput" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="••••••" class="w-full px-4 py-3 rounded-xl text-center text-lg font-mono tracking-[0.4em] bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] focus:outline-none focus:border-[#6e1d2c] dark:focus:border-[#e17b8e]" />
+        <div id="pinError" class="hidden text-xs font-semibold text-[#b3261e] dark:text-[#ff8d85] text-center"></div>
+      </div>
+      <button id="btnSubmitPin" class="w-full py-2.5 rounded-xl text-sm font-bold bg-[#6e1d2c] dark:bg-[#8f2639] hover:bg-[#581623] dark:hover:bg-[#a62d43] text-white shadow-sm transition" data-i18n="unlockDashboard">Unlock Dashboard</button>
+    </div>
+  </div>
+
+  <!-- ===================== MANUAL ADD STUDENT MODAL ===================== -->
+  <div id="manualAddModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white dark:bg-[#141417] border border-[#e4e4e7] dark:border-[#26262b] rounded-2xl p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold flex items-center gap-2">
+          
+          <span data-i18n="manualAddTitle">Add Student Manually</span>
+        </h3>
+        <button id="btnCancelManual" class="p-1.5 rounded-lg text-[#52525b] hover:bg-[#e4e4e7]/60 dark:hover:bg-[#2a313b]">✕</button>
+      </div>
+      <p class="text-xs text-[#52525b] dark:text-[#a1a1aa]" data-i18n="manualAddDesc">For students whose phone battery died, camera failed, or had no internet connection.</p>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-[#52525b] dark:text-[#a1a1aa] mb-1" data-i18n="fullName">Full Name</label>
+          <input id="manualName" type="text" placeholder="e.g. Ahmed Mohamed" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] focus:outline-none focus:border-[#6e1d2c] dark:focus:border-[#e17b8e]" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-[#52525b] dark:text-[#a1a1aa] mb-1" data-i18n="studentId">Student ID</label>
+          <input id="manualId" type="text" inputmode="numeric" placeholder="e.g. 202600001" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] focus:outline-none focus:border-[#6e1d2c] dark:focus:border-[#e17b8e]" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-[#52525b] dark:text-[#a1a1aa] mb-1" data-i18n="faculty">Faculty</label>
+          <select id="manualFaculty" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] focus:outline-none focus:border-[#6e1d2c] dark:focus:border-[#e17b8e]">
+            <option value="Engineering">Engineering</option>
+            <option value="Computer Science">Computer Science</option>
+            <option value="Pharmacy">Pharmacy</option>
+            <option value="Medicine">Medicine</option>
+            <option value="Business">Business</option>
+            <option value="Science">Science</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <label class="inline-flex items-center gap-2 text-xs font-semibold text-[#18181b] dark:text-[#f4f4f5] cursor-pointer">
+          <input id="manualSpot" type="checkbox" class="w-4 h-4 accent-[#6e1d2c] rounded" />
+          <span data-i18n="manualSpotLabel">Mark as Spot-Checked ✓</span>
+        </label>
+      </div>
+      <div id="manualError" class="hidden text-xs font-semibold text-[#b3261e] dark:text-[#ff8d85]"></div>
+      <button id="btnSubmitManual" class="w-full py-2.5 rounded-xl text-sm font-bold bg-[#6e1d2c] dark:bg-[#8f2639] hover:bg-[#581623] dark:hover:bg-[#a62d43] text-white shadow-sm transition" data-i18n="saveStudentBtn">Save Attendance</button>
+    </div>
+  </div>
+
+  <!-- ===================== APPLICATION SCRIPT (MODULE) ===================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, addDoc, collection, query, where, writeBatch, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    /* =========================================================================
+       1. INTERNATIONALIZATION (EN / AR RTL)
+       ========================================================================= */
+    const I18N = {
+      en: {
+        appTitle: "Smart Attendance",
+        appSubtitle: "KSUI Attendance",
+        lecturerDashboard: "Lecturer Dashboard",
+        studentCheckin: "Student Check-in",
+        demoTools: "Test Tools",
+        lockDashboard: "Lock",
+        lecPinTitle: "Lecturer Access",
+        lecPinDesc: "Enter the lecturer PIN to unlock the dashboard and session controls.",
+        unlockDashboard: "Unlock Dashboard",
+        connecting: "Connecting...",
+        connected: "Cloud Synced",
+        sessionCodeLabel: "Session",
+        notStarted: "Not Started",
+        liveNow: "Live – Accepting Check-ins",
+        sessionEnded: "Session Ended",
+        spotCheckActive: "Spot-Check Active",
+        configureBelow: "Configure lecture details below and start a live session.",
+        startSession: "Start Session",
+        endSession: "End Session",
+        extend5Min: "+5 Min",
+        triggerSpotCheck: "Start Spot-Check",
+        endSpotCheck: "End Spot-Check",
+        projectorMode: "Projector",
+        courseName: "Course Name",
+        lectureTopic: "Lecture Topic / Hall",
+        timeWindow: "Time Window (min)",
+        requiredCodes: "Consecutive Codes",
+        campusIpRule: "Campus WiFi IP Rule",
+        hwPolicyLabel: "Anti-Incognito / Proxy Policy:",
+        hwPolicySmart: "Smart Auto-Block (Blocks Android/PC Incognito • Flags identical iPhones)",
+        hwPolicyStrict: "Strict Block All (Blocks Android, PC & iPhone hardware matches)",
+        hwPolicyFlag: "Flag & Pair Only (Allow check-in, link pairs & time gaps for review)",
+        hwPolicyHint: "Smart mode blocks Android Incognito instantly & flags the original student",
+        copyLinkForSafari: "Copy Link to Open in Safari",
+        staticQrTitle: "Static QR – Open Check-in Page",
+        copyLink: "Copy Link",
+        staticQrDesc: "Students scan this once with their normal camera to open the check-in page pre-filled with the session code.",
+        liveQrTitle: "Live Rotating QR – HMAC-SHA256 (1s)",
+        startToShowLive: "Start a session to broadcast live cryptographic codes",
+        liveQrDesc: "Changes every second. Screenshots expire immediately; students must capture 5 consecutive codes in-browser.",
+        kpiPresent: "Total Present",
+        kpiSpotChecked: "Spot-Checked",
+        kpiFlagged: "Flagged for Review",
+        kpiBlocked: "Blocked Attempts",
+        attendanceList: "Live Attendance",
+        allFaculties: "All Faculties",
+        flaggedOnly: "⚠ Flagged Only",
+        exportExcel: "Export .xlsx",
+        exportCsv: "CSV",
+        colName: "Student",
+        colId: "ID",
+        colFaculty: "Faculty",
+        colTime: "Check-in",
+        colSpot: "Spot-Check",
+        colTrust: "Trust / Flags",
+        colActions: "Actions",
+        noAttendanceYet: "No students have checked in yet.",
+        blockedAuditLog: "Blocked Attempts Audit Log",
+        noBlockedYet: "No suspicious or blocked attempts recorded.",
+        pastSessions: "Recent Sessions (Cloud Synced)",
+        noHistoryYet: "Previous sessions will appear here.",
+        stNetwork: "Network",
+        stSession: "Session",
+        stRound: "Round",
+        roundInitial: "Initial",
+        roundSpot: "Spot-Check",
+        studentFormTitle: "Student Attendance Check-in",
+        studentFormSub: "Enter your university details, then scan the lecturer's live rotating QR inside this page.",
+        fullName: "Full Name",
+        studentId: "Student ID",
+        faculty: "Faculty",
+        scanLecturerScreen: "Scan Lecturer's Screen",
+        simulateScan: "Simulate Scan",
+        capturingCodes: "Capturing consecutive cryptographic codes...",
+        demoDrawerTitle: "Security & Demo Tools",
+        demoDrawerDesc: "Test anti-cheat layers on a single device without needing multiple phones or leaving campus WiFi.",
+        simNetworkLabel: "Simulated Network",
+        attackTests: "Anti-Cheat Tests",
+        testReplayBtn: "Test Screenshot Replay (Old Codes)",
+        resetDeviceBtn: "Clear Local Lock & New Device ID",
+        addStudentManual: "Add Student",
+        manualAddTitle: "Add Student Manually",
+        manualAddDesc: "For students whose phone battery died, camera failed, or had no internet connection.",
+        manualSpotLabel: "Mark as Spot-Checked ✓",
+        saveStudentBtn: "Save Attendance",
+        projPresentLabel: "Present",
+        windowExpired: "Time Window Expired",
+        windowExpiredDesc: "Check-in window closed. Click +5 Min to reopen or End Session."
+      },
+      ar: {
+        appTitle: "الحضور الذكي",
+        appSubtitle: "منصة جامعية لتسجيل الحضور بالرموز المشفرة المتغيرة",
+        lecturerDashboard: "لوحة المحاضر",
+        studentCheckin: "تسجيل الطالب",
+        demoTools: "أدوات الاختبار",
+        lockDashboard: "قفل",
+        lecPinTitle: "دخول المحاضر",
+        lecPinDesc: "أدخل الرقم السري للمحاضر لفتح لوحة التحكم وإدارة الجلسات.",
+        unlockDashboard: "فتح لوحة المحاضر",
+        connecting: "جاري الاتصال...",
+        connected: "متصل بالسحابة",
+        sessionCodeLabel: "الجلسة",
+        notStarted: "لم تبدأ",
+        liveNow: "مباشر – مفتوح للتسجيل",
+        sessionEnded: "انتهت الجلسة",
+        spotCheckActive: "فحص مفاجئ نشط",
+        configureBelow: "قم بإعداد تفاصيل المحاضرة بالأسفل ثم ابدأ الجلسة المباشرة.",
+        startSession: "بدء الجلسة",
+        endSession: "إنهاء الجلسة",
+        extend5Min: "+5 دقائق",
+        triggerSpotCheck: "بدء فحص مفاجئ",
+        endSpotCheck: "إنهاء الفحص",
+        projectorMode: "وضع البروجيكتور",
+        courseName: "اسم المادة",
+        lectureTopic: "القاعة / موضوع المحاضرة",
+        timeWindow: "مدة التسجيل (دقيقة)",
+        requiredCodes: "عدد الأكواد المتتالية",
+        campusIpRule: "تقييد شبكة الجامعة (IP)",
+        hwPolicyLabel: "سياسة منع التصفح الخفي والتسجيل بالوكالة:",
+        hwPolicySmart: "حظر ذكي تلقائي (يحظر التصفح الخفي للأندرويد/الكمبيوتر • ينبّه لتشابه الآيفون)",
+        hwPolicyStrict: "حظر صارم للكل (يحظر تكرار الهاردوير للأندرويد والآيفون والكمبيوتر)",
+        hwPolicyFlag: "تنبيه وربط فقط (يسمح بالتسجيل ويربط الزوجين بفارق الثواني للمراجعة)",
+        hwPolicyHint: "الوضع الذكي يمنع غش الأندرويد المتخفي فوراً ويعلم على الطالب الأصلي في الجدول",
+        copyLinkForSafari: "نسخ الرابط لفتحه في Safari",
+        staticQrTitle: "الرمز الثابت – لفتح الموقع",
+        copyLink: "نسخ الرابط",
+        staticQrDesc: "يمسح الطالب هذا الرمز مرة واحدة بكاميرا الهاتف لفتح صفحة التسجيل بكود الجلسة تلقائياً.",
+        liveQrTitle: "الرمز المتغير – مشفر HMAC (كل ثانية)",
+        startToShowLive: "ابدأ الجلسة لعرض الرمز المشفر المباشر",
+        liveQrDesc: "يتغير كل ثانية. لقطات الشاشة تنتهي فوراً؛ يجب التقاط 5 أكواد متتالية داخل المتصفح.",
+        kpiPresent: "إجمالي الحضور",
+        kpiSpotChecked: "تم الفحص المفاجئ",
+        kpiFlagged: "للمراجعة (مشبوه)",
+        kpiBlocked: "محاولات مرفوضة",
+        attendanceList: "سجل الحضور المباشر",
+        allFaculties: "كل الكليات",
+        flaggedOnly: "⚠ المشبوهة فقط",
+        exportExcel: "تصدير Excel",
+        exportCsv: "ملف CSV",
+        colName: "الطالب",
+        colId: "الرقم الجامعي",
+        colFaculty: "الكلية",
+        colTime: "وقت التسجيل",
+        colSpot: "الفحص المفاجئ",
+        colTrust: "الموثوقية / التنبيهات",
+        colActions: "إجراءات",
+        noAttendanceYet: "لم يقم أي طالب بتسجيل الحضور بعد.",
+        blockedAuditLog: "سجل المحاولات المرفوضة",
+        noBlockedYet: "لا توجد محاولات مرفوضة أو مشبوهة حتى الآن.",
+        pastSessions: "الجلسات السابقة (محفوظة سحابياً)",
+        noHistoryYet: "ستظهر الجلسات السابقة هنا.",
+        stNetwork: "الشبكة",
+        stSession: "الجلسة",
+        stRound: "الجولة",
+        roundInitial: "تسجيل أساسي",
+        roundSpot: "فحص مفاجئ",
+        studentFormTitle: "تسجيل حضور الطالب",
+        studentFormSub: "أدخل بياناتك الجامعية ثم امسح الرمز المتغير على شاشة المحاضر من داخل هذه الصفحة.",
+        fullName: "الاسم الكامل",
+        studentId: "الرقم الجامعي",
+        faculty: "الكلية",
+        scanLecturerScreen: "مسح شاشة المحاضر بالكاميرا",
+        simulateScan: "محاكاة المسح",
+        capturingCodes: "جاري التقاط الأكواد المشفرة المتتالية...",
+        demoDrawerTitle: "أدوات الأمان والاختبار",
+        demoDrawerDesc: "اختبر طبقات الحماية ضد الغش من جهاز واحد دون الحاجة لهواتف إضافية.",
+        simNetworkLabel: "الشبكة المحاكاة",
+        attackTests: "اختبارات مكافحة الغش",
+        testReplayBtn: "تجربة إعادة إرسال لقطة شاشة قديمة",
+        resetDeviceBtn: "مسح القفل المحلي وتوليد بصمة جديدة",
+        addStudentManual: "إضافة طالب",
+        manualAddTitle: "إضافة طالب يدوياً",
+        manualAddDesc: "للطلاب الذين نفدت بطاريتهم أو تعطّلت الكاميرا أو بدون اتصال إنترنت.",
+        manualSpotLabel: "اعتماد الفحص المفاجئ ✓",
+        saveStudentBtn: "حفظ الحضور",
+        projPresentLabel: "حاضر",
+        windowExpired: "انتهت مهلة التسجيل",
+        windowExpiredDesc: "أُغلق وقت التسجيل. اضغط +5 دقائق للتمديد أو إنهاء الجلسة."
+      }
+    };
+
+    /* =========================================================================
+       2. GLOBAL STATE, SECURITY CONSTANTS & FIREBASE INITIALIZATION
+       ========================================================================= */
+    const $ = (id) => document.getElementById(id);
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'smart-attendance-prod';
+    const firebaseConfig = {
+      apiKey: "AIzaSyA9R2ocFHYvvP6eeHv_O7MUNGW5NtVNiXs",
+      authDomain: "ksiu-smart-attendance.firebaseapp.com",
+      projectId: "ksiu-smart-attendance",
+      storageBucket: "ksiu-smart-attendance.firebasestorage.app",
+      messagingSenderId: "998140469272",
+      appId: "1:998140469272:web:0ee3d235b315b3adc4a36d",
+      measurementId: "G-SZCF6WTV2S"
+    };
+
+    // Salted SHA-256 hash of lecturer PIN (not stored in plaintext)
+    const LECTURER_PIN_SALT = 'ksiu-smart-att-pin-v2:';
+    const LECTURER_PIN_HASH = 'f98ffd0ff0470c6460745c9b449b72d8236f73c1df48638c66005b629cee8ad1';
+
+    let app = null, db = null, auth = null;
+    let currentUser = null;
+    let lang = 'en';
+    let serverTimeOffsetMs = 0;
+    let detectedPublicIp = '10.20.45.102';
+    let simulatedNet = 'wifi'; // 'wifi' | 'mobile'
+    let deviceHash = 'DEV-INIT';
+    let hwHash = 'HW-INIT';
+    let deviceOsType = 'unknown'; // 'android' | 'ios' | 'desktop'
+    let deviceModelLabel = 'Unknown Device';
+    let incognitoLikely = false;
+
+    // Access Control State (Default = Student-Only Mode)
+    let lecturerUnlocked = false;
+    let pinFailedAttempts = 0;
+    let pinLockUntilMs = 0;
+    let lecturerSessionsUnsub = null;
+    let lecturerSessionDataUnsubs = [];
+    let watchedLecturerCode = '';
+    let studentSessionUnsub = null;
+    let wakeLockSentinel = null;
+    let lastWindowExpiredState = false;
+    let studentWatchedCode = '';
+    let studentLiveSession = null;
+
+    // Lecturer & Shared State
+    let activeSession = null;
+    let allSessions = [];
+    let allAttendance = [];
+    let allBlocked = [];
+    let qrStaticObj = null, qrRotatingObj = null;
+    let projQrStaticObj = null, projQrRotatingObj = null;
+    let lastRenderedSecond = 0;
+
+    // Student Scanner State
+    let cameraStream = null;
+    let cameraCtx = null;
+    let useRearCamera = true;
+    let isScanning = false;
+    let scannedTokens = [];
+    let scanStartTime = 0;
+    let scanTimerArmed = false;
+    let lastDecodeMs = 0;
+    let simInterval = null;
+    let sessionCodeDebounce = null;
+
+    /* =========================================================================
+       3. PERSISTENT STORAGE (LOCALSTORAGE + INDEXEDDB + COOKIE) & FINGERPRINTING
+       ========================================================================= */
+    const IDB_NAME = 'KsiuSmartAttendanceDB';
+    const IDB_STORE = 'kv';
+    const DEV_ID_KEY = 'ksiu_dev_id_v2';
+    const STUDENT_PROFILE_KEY = 'ksiu_student_profile_v1';
+
+    // Convert Arabic-Indic (٠-٩) and Persian (۰-۹) digits to standard ASCII 0-9
+    function normalizeDigits(str) {
+      return String(str ?? '')
+        .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+        .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+    }
+
+    function safeVibrate(pattern) {
+      try {
+        if (navigator.vibrate) navigator.vibrate(pattern);
+      } catch (e) {}
+    }
+
+    async function requestScreenWakeLock() {
+      try {
+        if ('wakeLock' in navigator && !wakeLockSentinel) {
+          wakeLockSentinel = await navigator.wakeLock.request('screen');
+          wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; });
+        }
+      } catch (e) { /* unsupported or battery saver */ }
+    }
+
+    async function releaseScreenWakeLock() {
+      try {
+        if (wakeLockSentinel) {
+          await wakeLockSentinel.release();
+          wakeLockSentinel = null;
+        }
+      } catch (e) { wakeLockSentinel = null; }
+    }
+
+    function loadSavedStudentProfile() {
+      try {
+        const raw = localStorage.getItem(STUDENT_PROFILE_KEY);
+        if (!raw) return null;
+        return JSON.parse(raw);
+      } catch (e) { return null; }
+    }
+
+    function saveStudentProfile(name, studentId, faculty) {
+      try {
+        localStorage.setItem(STUDENT_PROFILE_KEY, JSON.stringify({ name, studentId, faculty }));
+      } catch (e) {}
+    }
+
+    function openIdb() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) return reject(new Error('No IDB'));
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const idb = req.result;
+          if (!idb.objectStoreNames.contains(IDB_STORE)) {
+            idb.createObjectStore(IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function idbGet(key) {
+      try {
+        const idb = await openIdb();
+        return await new Promise((resolve) => {
+          const tx = idb.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(key);
+          req.onsuccess = () => resolve(req.result ?? null);
+          req.onerror = () => resolve(null);
+        });
+      } catch (e) { return null; }
+    }
+
+    async function idbSet(key, val) {
+      try {
+        const idb = await openIdb();
+        await new Promise((resolve) => {
+          const tx = idb.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).put(val, key);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      } catch (e) { /* ignore private mode IDB errors */ }
+    }
+
+    async function idbClearAll() {
+      try {
+        const idb = await openIdb();
+        await new Promise((resolve) => {
+          const tx = idb.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      } catch (e) { /* ignore */ }
+    }
+
+    function cookieGet(name) {
+      try {
+        const m = document.cookie.match(new RegExp('(?:^|; )' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '=([^;]*)'));
+        return m ? decodeURIComponent(m[1]) : null;
+      } catch (e) { return null; }
+    }
+
+    function cookieSet(name, value, days = 365) {
+      try {
+        const maxAge = days * 86400;
+        document.cookie = `${name}=${encodeURIComponent(value)}; max-age=${maxAge}; path=/; SameSite=Lax`;
+      } catch (e) { /* ignore */ }
+    }
+
+    function cookieDel(name) {
+      try {
+        document.cookie = `${name}=; max-age=0; path=/; SameSite=Lax`;
+      } catch (e) { /* ignore */ }
+    }
+
+    async function sha256Hex(str) {
+      const enc = new TextEncoder().encode(str);
+      const buf = await crypto.subtle.digest('SHA-256', enc);
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function getCanvasFingerprint() {
+      try {
+        const c = document.createElement('canvas');
+        c.width = 220;
+        c.height = 44;
+        const ctx = c.getContext('2d');
+        ctx.textBaseline = 'top';
+        ctx.font = '14px Arial, sans-serif';
+        ctx.fillStyle = '#2457d6';
+        ctx.fillRect(4, 4, 90, 26);
+        ctx.fillStyle = '#0f1318';
+        ctx.fillText('KSIU-ATT-FP-2026', 8, 10);
+        ctx.strokeStyle = '#5fd68a';
+        ctx.beginPath();
+        ctx.arc(165, 22, 14, 0, Math.PI * 2);
+        ctx.stroke();
+        return c.toDataURL();
+      } catch (e) { return 'no-canvas'; }
+    }
+
+    function getWebGLFingerprint() {
+      try {
+        const c = document.createElement('canvas');
+        const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
+        if (!gl) return 'no-webgl';
+        const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+        const vendor = dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
+        const renderer = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+        return `${vendor}|${renderer}`;
+      } catch (e) { return 'err-webgl'; }
+    }
+
+    async function detectDeviceProfile() {
+      const ua = navigator.userAgent || '';
+      const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isAndroid = /Android/i.test(ua);
+      const osType = isIos ? 'ios' : (isAndroid ? 'android' : 'desktop');
+
+      let model = '';
+      let platformVer = '';
+      try {
+        if (navigator.userAgentData && typeof navigator.userAgentData.getHighEntropyValues === 'function') {
+          const hints = await navigator.userAgentData.getHighEntropyValues(['model', 'platform', 'platformVersion']);
+          if (hints.model) model = String(hints.model).trim();
+          if (hints.platformVersion) platformVer = String(hints.platformVersion).trim();
+        }
+      } catch (e) {}
+
+      let browser = 'Browser';
+      if (/Brave/i.test(ua) || (navigator.brave && typeof navigator.brave.isBrave === 'function')) browser = 'Brave';
+      else if (/Edg|EdgiOS|EdgA/i.test(ua)) browser = 'Edge';
+      else if (/CriOS|Chrome/i.test(ua)) browser = 'Chrome';
+      else if (/FxiOS|Firefox/i.test(ua)) browser = 'Firefox';
+      else if (/Safari/i.test(ua)) browser = 'Safari';
+
+      let label = '';
+      if (isIos) {
+        const dev = /iPad/i.test(ua) ? 'iPad' : 'iPhone';
+        label = `${dev} • ${browser}`;
+      } else if (isAndroid) {
+        label = model ? `Android (${model}) • ${browser}` : `Android • ${browser}`;
+      } else {
+        const desk = /Windows/i.test(ua) ? 'Windows' : (/Mac/i.test(ua) ? 'macOS' : 'PC');
+        label = `${desk} • ${browser}`;
+      }
+
+      return { osType, model, platformVer, browser, label };
+    }
+
+    async function detectIncognitoMode() {
+      // 1. Check storage quota heuristic (Chromium Incognito caps temporary storage quota far below normal disk quota)
+      try {
+        if (navigator.storage && typeof navigator.storage.estimate === 'function') {
+          const est = await navigator.storage.estimate();
+          const quota = est && typeof est.quota === 'number' ? est.quota : 0;
+          const ua = navigator.userAgent || '';
+          const isChromium = /Chrome|Chromium|Edg|OPR|Android/i.test(ua) && !/Firefox/i.test(ua);
+          if (isChromium && quota > 0) {
+            const memGb = navigator.deviceMemory || 4;
+            if (quota < 600 * 1024 * 1024) return true;
+            if (memGb >= 4 && quota < 1500 * 1024 * 1024) return true;
+          }
+        }
+      } catch (e) {}
+      // 2. Fallback: old private browsing throws on localStorage write
+      try {
+        localStorage.setItem('__ksiu_priv_test', '1');
+        localStorage.removeItem('__ksiu_priv_test');
+      } catch (e) {
+        return true;
+      }
+      return false;
+    }
+
+    async function computeDeterministicHwHash(profile) {
+      const p = profile || { model: '', platformVer: '' };
+      const traits = [
+        navigator.userAgent || '',
+        navigator.platform || '',
+        p.model || '',
+        p.platformVer || '',
+        String(navigator.hardwareConcurrency || ''),
+        String(navigator.deviceMemory || ''),
+        String(navigator.maxTouchPoints || ''),
+        `${screen.width}x${screen.height}x${screen.colorDepth}`,
+        String(window.devicePixelRatio || 1),
+        Intl.DateTimeFormat().resolvedOptions().timeZone || '',
+        navigator.language || '',
+        getWebGLFingerprint(),
+        getCanvasFingerprint()
+      ].join('||');
+      const hex = await sha256Hex(traits);
+      return 'HW-' + hex.slice(0, 12).toUpperCase();
+    }
+
+    function generateRandomDeviceId() {
+      const arr = new Uint8Array(6);
+      crypto.getRandomValues(arr);
+      const hex = Array.from(arr, b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+      return 'DEV-' + hex;
+    }
+
+    async function initDeviceIdentity() {
+      let saved = null;
+      try { saved = localStorage.getItem(DEV_ID_KEY); } catch (e) {}
+      if (!saved) saved = await idbGet(DEV_ID_KEY);
+      if (!saved) saved = cookieGet(DEV_ID_KEY);
+
+      if (!saved) {
+        saved = generateRandomDeviceId();
+      }
+
+      // Sync across all 3 storages so clearing only one doesn't reset identity
+      try { localStorage.setItem(DEV_ID_KEY, saved); } catch (e) {}
+      await idbSet(DEV_ID_KEY, saved);
+      cookieSet(DEV_ID_KEY, saved, 365);
+
+      const profile = await detectDeviceProfile();
+      deviceOsType = profile.osType;
+      deviceModelLabel = profile.label;
+      incognitoLikely = await detectIncognitoMode();
+
+      deviceHash = saved;
+      hwHash = await computeDeterministicHwHash(profile);
+
+      if ($('diagDevice')) $('diagDevice').textContent = deviceHash;
+      if ($('diagHw')) $('diagHw').textContent = hwHash;
+      if ($('diagOs')) $('diagOs').textContent = deviceModelLabel;
+      if ($('diagIncog')) {
+        $('diagIncog').textContent = incognitoLikely ? 'Incognito Likely' : 'Normal Browser';
+        $('diagIncog').className = incognitoLikely ? 'text-[#ff8d85] font-bold' : 'text-[#5fd68a]';
+      }
+    }
+
+    function lockStorageKey(sessionCode) {
+      return 'ksiu_lock_' + String(sessionCode || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    }
+
+    async function getSessionLock(sessionCode) {
+      const key = lockStorageKey(sessionCode);
+      if (!sessionCode) return null;
+      let raw = null;
+      try { raw = localStorage.getItem(key); } catch (e) {}
+      if (!raw) raw = await idbGet(key);
+      if (!raw) raw = cookieGet(key);
+      if (!raw) return null;
+      try {
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        // Re-sync across all 3 storages if one was wiped
+        const str = JSON.stringify(parsed);
+        try { localStorage.setItem(key, str); } catch (e) {}
+        await idbSet(key, str);
+        cookieSet(key, str, 7);
+        return parsed;
+      } catch (e) { return null; }
+    }
+
+    async function setSessionLock(sessionCode, data) {
+      const key = lockStorageKey(sessionCode);
+      const str = JSON.stringify(data);
+      try { localStorage.setItem(key, str); } catch (e) {}
+      await idbSet(key, str);
+      cookieSet(key, str, 7);
+    }
+
+    async function clearAllLocalLocksForDemo() {
+      try {
+        Object.keys(localStorage).forEach(k => {
+          if (k === DEV_ID_KEY || k.startsWith('ksiu_lock_')) localStorage.removeItem(k);
+        });
+      } catch (e) {}
+      await idbClearAll();
+      try {
+        document.cookie.split(';').forEach(c => {
+          const name = c.split('=')[0].trim();
+          if (name === DEV_ID_KEY || name.startsWith('ksiu_lock_')) cookieDel(name);
+        });
+      } catch (e) {}
+      deviceHash = generateRandomDeviceId();
+      const randHw = new Uint8Array(6);
+      crypto.getRandomValues(randHw);
+      hwHash = 'HW-' + Array.from(randHw, b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+      try { localStorage.setItem(DEV_ID_KEY, deviceHash); } catch (e) {}
+      await idbSet(DEV_ID_KEY, deviceHash);
+      cookieSet(DEV_ID_KEY, deviceHash, 365);
+      $('diagDevice').textContent = deviceHash;
+      $('diagHw').textContent = hwHash;
+      await renderStudentStatus();
+    }
+
+    /* =========================================================================
+       4. CRYPTOGRAPHY (REAL WEB CRYPTO API HMAC-SHA256)
+       ========================================================================= */
+    function generateRandomSecret(bytes = 24) {
+      const arr = new Uint8Array(bytes);
+      crypto.getRandomValues(arr);
+      return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function computeHmacToken(secret, unixSecond) {
+      const enc = new TextEncoder();
+      const key = await crypto.subtle.importKey(
+        'raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
+      );
+      const sig = await crypto.subtle.sign('HMAC', key, enc.encode(String(unixSecond)));
+      const hex = Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
+      return hex.slice(0, 8).toUpperCase();
+    }
+
+    function getServerNowMs() {
+      return Date.now() + serverTimeOffsetMs;
+    }
+
+    function getServerUnixSecond() {
+      return Math.floor(getServerNowMs() / 1000);
+    }
+
+    /* =========================================================================
+       5. LECTURER PIN PROTECTION & ACCESS CONTROL
+       ========================================================================= */
+    function openPinModal() {
+      $('pinInput').value = '';
+      $('pinError').classList.add('hidden');
+      $('pinModal').classList.remove('hidden');
+      setTimeout(() => $('pinInput').focus(), 50);
+    }
+
+    function closePinModal() {
+      $('pinModal').classList.add('hidden');
+      $('pinInput').value = '';
+      $('pinError').classList.add('hidden');
+    }
+
+    async function verifyLecturerPin() {
+      const now = Date.now();
+      if (now < pinLockUntilMs) {
+        const secs = Math.ceil((pinLockUntilMs - now) / 1000);
+        $('pinError').textContent = lang === 'ar'
+          ? `محاولات كثيرة خاطئة. انتظر ${secs} ثانية.`
+          : `Too many wrong attempts. Wait ${secs}s.`;
+        $('pinError').classList.remove('hidden');
+        return;
+      }
+
+      const entered = normalizeDigits($('pinInput').value).trim();
+      if (!entered) return;
+
+      const hash = await sha256Hex(LECTURER_PIN_SALT + entered);
+      if (hash === LECTURER_PIN_HASH) {
+        pinFailedAttempts = 0;
+        closePinModal();
+        unlockLecturerMode(true);
+      } else {
+        pinFailedAttempts++;
+        if (pinFailedAttempts >= 5) {
+          pinLockUntilMs = Date.now() + 30000;
+          pinFailedAttempts = 0;
+        }
+        $('pinError').textContent = lang === 'ar' ? 'الرقم السري غير صحيح.' : 'Incorrect PIN.';
+        $('pinError').classList.remove('hidden');
+        $('pinInput').value = '';
+        $('pinInput').focus();
+      }
+    }
+
+    function unlockLecturerMode(showWelcome = false) {
+      lecturerUnlocked = true;
+      try { sessionStorage.setItem('ksiu_lec_unlocked', '1'); } catch (e) {}
+
+      // Reveal lecturer-only UI controls
+      $('desktopRoleSwitcher').classList.remove('hidden');
+      $('desktopRoleSwitcher').classList.add('hidden', 'md:flex');
+      $('mobileRoleSwitcher').classList.remove('hidden');
+      $('mobileRoleSwitcher').classList.add('flex', 'md:hidden');
+      $('btnDemoDrawer').classList.remove('hidden');
+      $('btnDemoDrawer').classList.add('flex');
+      $('btnLockLecturer').classList.remove('hidden');
+      $('btnLockLecturer').classList.add('flex');
+      $('btnSimCamera').classList.remove('hidden');
+      $('btnSimCamera').classList.add('flex');
+
+      // Attach full real-time Firestore listeners only for unlocked lecturer
+      attachLecturerListeners();
+      switchView('lecturer');
+
+      if (showWelcome) {
+        showToast(lang === 'ar' ? 'تم فتح لوحة المحاضر' : 'Lecturer Dashboard unlocked', 'ok');
+      }
+    }
+
+    function lockLecturerMode() {
+      lecturerUnlocked = false;
+      try { sessionStorage.removeItem('ksiu_lec_unlocked'); } catch (e) {}
+
+      detachLecturerListeners();
+
+      // Hide all lecturer-only UI controls
+      $('desktopRoleSwitcher').className = 'hidden items-center bg-[#fafafa] dark:bg-[#0c0c0e] p-1 rounded-xl border border-[#e4e4e7] dark:border-[#26262b]';
+      $('mobileRoleSwitcher').className = 'hidden px-4 pb-3 gap-2';
+      $('btnDemoDrawer').className = 'hidden px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#f5b942]/50 bg-[#f5b942]/10 text-[#b57c00] dark:text-[#f5b942] hover:bg-[#f5b942]/20 transition items-center gap-1.5';
+      $('btnLockLecturer').className = 'hidden px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#ff8d85]/50 bg-[#ff8d85]/10 text-[#b3261e] dark:text-[#ff8d85] hover:bg-[#ff8d85]/20 transition items-center gap-1';
+      $('btnSimCamera').className = 'hidden py-3 px-4 rounded-xl text-xs font-semibold border border-[#e4e4e7] dark:border-[#26262b] hover:border-[#6e1d2c] dark:hover:border-[#e17b8e] disabled:opacity-40 transition items-center justify-center gap-1.5';
+      $('demoDrawer').classList.add('hidden');
+      $('projectorModal').classList.add('hidden');
+
+      // Clean ?role=lecturer from URL so browser bar looks student-only
+      try {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('role');
+        window.history.replaceState({}, '', cleanUrl.toString());
+      } catch (e) {}
+
+      switchView('student');
+      showToast(lang === 'ar' ? 'تم قفل لوحة المحاضر' : 'Lecturer Dashboard locked', 'info');
+    }
+
+    /* =========================================================================
+       6. UI HELPERS (TOASTS, THEME, LANGUAGE, ROLE SWITCHING)
+       ========================================================================= */
+    function showToast(message, type = 'info') {
+      const colors = {
+        ok: 'bg-[#0f7a3b] text-white',
+        bad: 'bg-[#b3261e] text-white',
+        warn: 'bg-[#b57c00] text-white',
+        info: 'bg-[#141417] dark:bg-[#6e1d2c] dark:bg-[#8f2639] text-white border border-[#26262b]'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-semibold transition-all duration-300 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      $('toastContainer').appendChild(el);
+      setTimeout(() => { el.classList.add('opacity-0', 'translate-y-2'); setTimeout(() => el.remove(), 300); }, 3500);
+    }
+
+    function applyLanguage(newLang) {
+      lang = newLang;
+      document.documentElement.lang = lang;
+      document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+      $('btnLang').textContent = lang === 'en' ? 'العربية' : 'English';
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (I18N[lang][key]) el.textContent = I18N[lang][key];
+      });
+      if (lecturerUnlocked) renderLecturerUI();
+      updateInAppBrowserBanner();
+      renderStudentStatus();
+    }
+
+    function switchView(mode) {
+      if (mode === 'lecturer' && !lecturerUnlocked) {
+        openPinModal();
+        return;
+      }
+
+      const isLec = mode === 'lecturer' && lecturerUnlocked;
+      $('viewLecturer').classList.toggle('hidden', !isLec);
+      $('viewStudent').classList.toggle('hidden', isLec);
+
+      $('navLecturer').className = isLec
+        ? 'px-4 py-1.5 rounded-lg text-sm font-semibold transition-all bg-[#6e1d2c] dark:bg-[#8f2639] text-white shadow-sm'
+        : 'px-4 py-1.5 rounded-lg text-sm font-semibold transition-all text-[#52525b] dark:text-[#a1a1aa] hover:text-[#18181b] dark:hover:text-white';
+      $('navStudent').className = !isLec
+        ? 'px-4 py-1.5 rounded-lg text-sm font-semibold transition-all bg-[#6e1d2c] dark:bg-[#8f2639] text-white shadow-sm'
+        : 'px-4 py-1.5 rounded-lg text-sm font-semibold transition-all text-[#52525b] dark:text-[#a1a1aa] hover:text-[#18181b] dark:hover:text-white';
+
+      $('navLecturerMob').className = isLec
+        ? 'flex-1 py-2 rounded-xl text-xs font-semibold bg-[#6e1d2c] dark:bg-[#8f2639] text-white'
+        : 'flex-1 py-2 rounded-xl text-xs font-semibold bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] text-[#52525b] dark:text-[#a1a1aa]';
+      $('navStudentMob').className = !isLec
+        ? 'flex-1 py-2 rounded-xl text-xs font-semibold bg-[#6e1d2c] dark:bg-[#8f2639] text-white'
+        : 'flex-1 py-2 rounded-xl text-xs font-semibold bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] text-[#52525b] dark:text-[#a1a1aa]';
+
+      if (!isLec) {
+        if (activeSession && !$('stSessionCode').value) {
+          $('stSessionCode').value = activeSession.code;
+        }
+        const code = $('stSessionCode').value.trim().toUpperCase();
+        if (code) watchStudentSession(code);
+        renderStudentStatus();
+      } else {
+        stopCamera();
+      }
+    }
+
+    /* =========================================================================
+       7. FIREBASE AUTH, TIME SYNC & ROLE-SCOPED LISTENERS
+       ========================================================================= */
+    async function initFirebase() {
+      if (!firebaseConfig) {
+        $('syncDot').className = 'w-2 h-2 rounded-full bg-[#f5b942]';
+        $('authLabel').textContent = 'Local Mode';
+        return;
+      }
+      try {
+        app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        onAuthStateChanged(auth, async (user) => {
+          currentUser = user;
+          if (!user) return;
+          $('syncDot').className = 'w-2 h-2 rounded-full bg-[#5fd68a]';
+          $('authLabel').textContent = I18N[lang].connected;
+          $('diagUid').textContent = user.uid;
+
+          await syncServerTime();
+
+          if (lecturerUnlocked) {
+            attachLecturerListeners();
+          } else {
+            const code = $('stSessionCode').value.trim().toUpperCase();
+            if (code) watchStudentSession(code);
+          }
+        });
+      } catch (err) {
+        console.error('Firebase init error:', err);
+        $('syncDot').className = 'w-2 h-2 rounded-full bg-[#ff8d85]';
+        $('authLabel').textContent = 'Offline';
+      }
+    }
+
+    async function syncServerTime() {
+      if (!db || !currentUser) return;
+      try {
+        const ref = doc(db, 'artifacts', appId, 'public', 'data', 'time_sync', currentUser.uid);
+        const t0 = Date.now();
+        await setDoc(ref, { ts: serverTimestamp() });
+        const snap = await getDoc(ref);
+        const t1 = Date.now();
+        if (snap.exists() && snap.data().ts) {
+          const serverMs = snap.data().ts.toMillis();
+          const rtt = (t1 - t0) / 2;
+          serverTimeOffsetMs = Math.round(serverMs - (t0 + rtt));
+          $('diagOffset').textContent = `${serverTimeOffsetMs}ms`;
+        }
+      } catch (e) {
+        console.warn('Time sync fallback to local clock:', e);
+      }
+    }
+
+    async function fetchWithTimeout(url, ms = 3000) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), ms);
+      try {
+        return await fetch(url, { signal: ctrl.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function detectPublicIp() {
+      let foundIp = '';
+      // Provider 1: ipify JSON
+      try {
+        const res = await fetchWithTimeout('https://api.ipify.org?format=json', 2800);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.ip) foundIp = String(data.ip).trim();
+        }
+      } catch (e) {}
+
+      // Provider 2: Cloudflare trace (very high rate limits, reliable for 320+ students)
+      if (!foundIp) {
+        try {
+          const res = await fetchWithTimeout('https://1.1.1.1/cdn-cgi/trace', 2800);
+          if (res.ok) {
+            const txt = await res.text();
+            const m = txt.match(/^ip=(.+)$/m);
+            if (m && m[1]) foundIp = m[1].trim();
+          }
+        } catch (e) {}
+      }
+
+      // Provider 3: api64.ipify.org
+      if (!foundIp) {
+        try {
+          const res = await fetchWithTimeout('https://api64.ipify.org?format=json', 2800);
+          if (res.ok) {
+            const data = await res.json();
+            if (data.ip) foundIp = String(data.ip).trim();
+          }
+        } catch (e) {}
+      }
+
+      if (foundIp) detectedPublicIp = foundIp;
+      $('diagIp').textContent = detectedPublicIp;
+      if (!$('cfgIpPrefix').value && foundIp) {
+        const parts = foundIp.split('.');
+        $('cfgIpPrefix').value = parts.length >= 2 ? `${parts[0]}.${parts[1]}.` : foundIp;
+      }
+      renderStudentStatus();
+    }
+
+    // Student-only single-document watcher (1 read per student instead of reading all 320 students!)
+    function watchStudentSession(code) {
+      const cleanCode = String(code || '').trim().toUpperCase();
+      if (!cleanCode) {
+        if (studentSessionUnsub) { studentSessionUnsub(); studentSessionUnsub = null; }
+        studentWatchedCode = '';
+        studentLiveSession = null;
+        renderStudentStatus();
+        return;
+      }
+      if (!db || !currentUser) return;
+      if (cleanCode === studentWatchedCode && studentSessionUnsub) return;
+
+      if (studentSessionUnsub) {
+        studentSessionUnsub();
+        studentSessionUnsub = null;
+      }
+      studentWatchedCode = cleanCode;
+      studentSessionUnsub = onSnapshot(
+        doc(db, 'artifacts', appId, 'public', 'data', 'sessions', cleanCode),
+        (snap) => {
+          studentLiveSession = snap.exists() ? { id: snap.id, ...snap.data() } : null;
+          renderStudentStatus();
+        },
+        (err) => console.warn('Student session watch error:', err)
+      );
+    }
+
+    function detachLecturerSessionDataListeners() {
+      lecturerSessionDataUnsubs.forEach(fn => { try { fn(); } catch (e) {} });
+      lecturerSessionDataUnsubs = [];
+      watchedLecturerCode = '';
+    }
+
+    function detachLecturerListeners() {
+      if (lecturerSessionsUnsub) { try { lecturerSessionsUnsub(); } catch (e) {} lecturerSessionsUnsub = null; }
+      detachLecturerSessionDataListeners();
+      releaseScreenWakeLock();
+    }
+
+    // Scoped per-session listener: ONLY downloads attendance & blocked logs for the selected/active session!
+    function watchLecturerSessionData(sessionCode) {
+      const code = String(sessionCode || '').trim().toUpperCase();
+      if (!db || !currentUser || !lecturerUnlocked) return;
+      if (!code) {
+        detachLecturerSessionDataListeners();
+        allAttendance = [];
+        allBlocked = [];
+        renderAttendanceTable();
+        renderBlockedList();
+        return;
+      }
+      if (code === watchedLecturerCode && lecturerSessionDataUnsubs.length > 0) return;
+
+      detachLecturerSessionDataListeners();
+      watchedLecturerCode = code;
+      allAttendance = [];
+      allBlocked = [];
+      renderAttendanceTable();
+      renderBlockedList();
+
+      const attQ = query(
+        collection(db, 'artifacts', appId, 'public', 'data', 'attendance'),
+        where('sessionCode', '==', code)
+      );
+      const blkQ = query(
+        collection(db, 'artifacts', appId, 'public', 'data', 'blocked_attempts'),
+        where('sessionCode', '==', code)
+      );
+
+      const uAtt = onSnapshot(
+        attQ,
+        (snap) => {
+          allAttendance = snap.docs.map(d => ({ docId: d.id, ...d.data() }));
+          allAttendance.sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0));
+          renderAttendanceTable();
+          renderSessionHistory();
+        },
+        (err) => console.error('Attendance snapshot error:', err)
+      );
+
+      const uBlk = onSnapshot(
+        blkQ,
+        (snap) => {
+          allBlocked = snap.docs.map(d => ({ docId: d.id, ...d.data() }));
+          allBlocked.sort((a, b) => ((b.timestampMs || b.blockedAt || 0) - (a.timestampMs || a.blockedAt || 0)));
+          renderBlockedList();
+          renderAttendanceTable();
+        },
+        (err) => console.error('Blocked snapshot error:', err)
+      );
+
+      lecturerSessionDataUnsubs = [uAtt, uBlk];
+    }
+
+    // Lecturer-only sessions listener (attached ONLY after PIN unlock)
+    function attachLecturerListeners() {
+      if (!db || !currentUser || !lecturerUnlocked) return;
+      if (lecturerSessionsUnsub) return;
+
+      lecturerSessionsUnsub = onSnapshot(
+        collection(db, 'artifacts', appId, 'public', 'data', 'sessions'),
+        (snap) => {
+          allSessions = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          allSessions.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+
+          if (activeSession) {
+            const updated = allSessions.find(s => s.code === activeSession.code);
+            if (updated) activeSession = updated;
+            else activeSession = allSessions.find(s => s.active) || allSessions[0] || null;
+          } else {
+            activeSession = allSessions.find(s => s.active) || allSessions[0] || null;
+          }
+
+          if (activeSession) {
+            watchLecturerSessionData(activeSession.code);
+          } else {
+            watchLecturerSessionData('');
+          }
+
+          renderLecturerUI();
+          renderSessionHistory();
+          renderStudentStatus();
+        },
+        (err) => console.error('Sessions snapshot error:', err)
+      );
+    }
+
+    /* =========================================================================
+       8. LECTURER SESSION MANAGEMENT & QR ENGINE
+       ========================================================================= */
+    async function toggleSession() {
+      if (!lecturerUnlocked) return;
+      if (activeSession && activeSession.active) {
+        activeSession.active = false;
+        activeSession.spotCheckActive = false;
+        if (db && currentUser) {
+          await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sessions', activeSession.code), {
+            active: false,
+            spotCheckActive: false,
+            endedAtMs: getServerNowMs()
+          });
+        }
+        releaseScreenWakeLock();
+        showToast(lang === 'ar' ? 'تم إنهاء الجلسة' : 'Session ended', 'info');
+        renderLecturerUI();
+        return;
+      }
+
+      const randCode = 'KSU-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+      const windowMin = parseInt($('cfgWindow').value, 10) || 15;
+      const nowMs = getServerNowMs();
+
+      const newSess = {
+        code: randCode,
+        secret: generateRandomSecret(24),
+        course: $('cfgCourse').value.trim() || 'University Lecture',
+        room: $('cfgRoom').value.trim() || 'Main Hall',
+        requiredCodes: parseInt($('cfgCodes').value, 10) || 5,
+        enforceIp: $('cfgIpToggle').checked,
+        allowedIpPrefix: $('cfgIpPrefix').value.trim(),
+        hwPolicy: $('cfgHwPolicy') ? $('cfgHwPolicy').value : 'smart',
+        strictHwLock: $('cfgHwPolicy') ? ($('cfgHwPolicy').value === 'strict') : false,
+        active: true,
+        spotCheckActive: false,
+        spotCheckRoundId: 0,
+        createdAtMs: nowMs,
+        expiresAtMs: nowMs + windowMin * 60 * 1000,
+        lecturerUid: currentUser ? currentUser.uid : 'local'
+      };
+
+      activeSession = newSess;
+      if (db && currentUser) {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sessions', randCode), newSess);
+      } else {
+        allSessions.unshift(newSess);
+      }
+
+      watchLecturerSessionData(randCode);
+      requestScreenWakeLock();
+      updateStaticQr(randCode);
+      lastRenderedSecond = 0;
+      lastWindowExpiredState = false;
+      tickRotatingQr();
+      renderLecturerUI();
+      showToast(`${lang === 'ar' ? 'بدأت الجلسة' : 'Session started'}: ${randCode}`, 'ok');
+    }
+
+    async function extendSession() {
+      if (!lecturerUnlocked || !activeSession || !activeSession.active) return;
+      const nowMs = getServerNowMs();
+      if (activeSession.spotCheckActive) {
+        activeSession.spotCheckExpiresAtMs = Math.max(activeSession.spotCheckExpiresAtMs || 0, nowMs) + 5 * 60 * 1000;
+        if (db && currentUser) {
+          await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sessions', activeSession.code), {
+            spotCheckExpiresAtMs: activeSession.spotCheckExpiresAtMs
+          });
+        }
+      } else {
+        activeSession.expiresAtMs = Math.max(activeSession.expiresAtMs || 0, nowMs) + 5 * 60 * 1000;
+        if (db && currentUser) {
+          await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sessions', activeSession.code), {
+            expiresAtMs: activeSession.expiresAtMs
+          });
+        }
+      }
+      lastWindowExpiredState = false;
+      renderLecturerUI();
+      showToast(lang === 'ar' ? 'تم تمديد الوقت +5 دقائق' : 'Extended check-in window by +5 min', 'ok');
+    }
+
+    async function toggleSpotCheck() {
+      if (!lecturerUnlocked || !activeSession || !activeSession.active) return;
+      const nextState = !activeSession.spotCheckActive;
+      activeSession.spotCheckActive = nextState;
+      if (nextState) {
+        activeSession.spotCheckRoundId = (activeSession.spotCheckRoundId || 0) + 1;
+        activeSession.spotCheckExpiresAtMs = getServerNowMs() + 3 * 60 * 1000;
+      }
+      if (db && currentUser) {
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sessions', activeSession.code), {
+          spotCheckActive: activeSession.spotCheckActive,
+          spotCheckRoundId: activeSession.spotCheckRoundId,
+          spotCheckExpiresAtMs: activeSession.spotCheckExpiresAtMs || 0
+        });
+      }
+      renderLecturerUI();
+      showToast(nextState ? (lang === 'ar' ? 'بدأ الفحص المفاجئ (3 دقائق)' : 'Random Spot-Check started (3 min)') : 'Spot-Check ended', 'warn');
+    }
+
+    // Static QR ALWAYS opens clean Student-Only URL (strips ?role=lecturer!)
+    function getJoinUrl(code) {
+      const url = new URL(window.location.origin + window.location.pathname);
+      url.searchParams.set('session', code || 'DEMO');
+      url.searchParams.set('mode', 'student');
+      return url.toString();
+    }
+
+    function updateStaticQr(code) {
+      const link = getJoinUrl(code);
+      try {
+        $('qrStatic').innerHTML = '';
+        qrStaticObj = new QRCode($('qrStatic'), { text: link, width: 196, height: 196, correctLevel: QRCode.CorrectLevel.M });
+        $('projQrStatic').innerHTML = '';
+        projQrStaticObj = new QRCode($('projQrStatic'), { text: link, width: 280, height: 280, correctLevel: QRCode.CorrectLevel.M });
+      } catch (e) {
+        $('qrStatic').textContent = link;
+      }
+    }
+
+    async function tickRotatingQr() {
+      if (!lecturerUnlocked) return;
+      const nowMs = getServerNowMs();
+      const sec = Math.floor(nowMs / 1000);
+      const msInSec = nowMs % 1000;
+
+      const activeExpiry = activeSession && activeSession.active
+        ? (activeSession.spotCheckActive ? (activeSession.spotCheckExpiresAtMs || 0) : (activeSession.expiresAtMs || 0))
+        : 0;
+      const remMs = activeSession && activeSession.active ? Math.max(0, activeExpiry - nowMs) : 0;
+      const isWindowExpired = Boolean(activeSession && activeSession.active && remMs <= 0);
+
+      if (activeSession && activeSession.active) {
+        $('qrProgressBar').style.width = isWindowExpired ? '0%' : `${Math.min(100, (msInSec / 1000) * 100)}%`;
+        const mins = Math.floor(remMs / 60000);
+        const secs = Math.floor((remMs % 60000) / 1000);
+        const formatted = isWindowExpired ? '00:00' : `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        $('lecCountdown').textContent = formatted;
+        $('projTimer').textContent = isWindowExpired ? (lang === 'ar' ? 'انتهى الوقت' : 'EXPIRED') : formatted;
+
+        if (isWindowExpired !== lastWindowExpiredState) {
+          lastWindowExpiredState = isWindowExpired;
+          renderLecturerUI();
+        }
+      } else {
+        $('qrProgressBar').style.width = '0%';
+      }
+
+      if (sec === lastRenderedSecond) return;
+      lastRenderedSecond = sec;
+
+      if (!activeSession || !activeSession.active || isWindowExpired) return;
+
+      const hmac = await computeHmacToken(activeSession.secret, sec);
+      const payload = `ATT:${activeSession.code}:${sec}:${hmac}`;
+      $('lecCurToken').textContent = hmac;
+      $('projCurToken').textContent = hmac;
+
+      try {
+        if (!qrRotatingObj) {
+          $('qrRotating').innerHTML = '';
+          qrRotatingObj = new QRCode($('qrRotating'), { text: payload, width: 196, height: 196, correctLevel: QRCode.CorrectLevel.L });
+        } else {
+          qrRotatingObj.makeCode(payload);
+        }
+
+        if (!$('projectorModal').classList.contains('hidden')) {
+          if (!projQrRotatingObj) {
+            $('projQrRotating').innerHTML = '';
+            projQrRotatingObj = new QRCode($('projQrRotating'), { text: payload, width: 280, height: 280, correctLevel: QRCode.CorrectLevel.L });
+          } else {
+            projQrRotatingObj.makeCode(payload);
+          }
+        }
+      } catch (e) { /* ignore QR redraw hiccup */ }
+    }
+
+    /* =========================================================================
+       9. LECTURER RENDERING (TABLES, DYNAMIC COLLISION DETECTION, KPIs, EXPORTS)
+       ========================================================================= */
+    function renderLecturerUI() {
+      if (!lecturerUnlocked) return;
+      const isLive = Boolean(activeSession && activeSession.active);
+      const nowMs = getServerNowMs();
+      const activeExpiry = isLive
+        ? (activeSession.spotCheckActive ? (activeSession.spotCheckExpiresAtMs || 0) : (activeSession.expiresAtMs || 0))
+        : 0;
+      const isExpired = isLive && nowMs > activeExpiry;
+      lastWindowExpiredState = isExpired;
+
+      if (isLive && !isExpired) requestScreenWakeLock();
+
+      $('lecSessionCode').textContent = activeSession ? activeSession.code : '----';
+      $('projCode').textContent = activeSession ? activeSession.code : '----';
+      $('projCourse').textContent = activeSession ? `${activeSession.course} • ${activeSession.room}` : '';
+
+      $('lecStatusText').textContent = isExpired
+        ? I18N[lang].windowExpired
+        : (isLive ? I18N[lang].liveNow : (activeSession ? I18N[lang].sessionEnded : I18N[lang].notStarted));
+      $('lecStatusBadge').className = isExpired
+        ? 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#f5b942]/20 text-[#b57c00] dark:text-[#f5b942]'
+        : (isLive
+          ? 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#5fd68a]/20 text-[#0f7a3b] dark:text-[#5fd68a]'
+          : 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#dde2e8]/60 dark:bg-[#2a313b] text-[#52525b] dark:text-[#a1a1aa]');
+
+      $('lecSpotBadge').classList.toggle('hidden', !(isLive && activeSession.spotCheckActive));
+      $('lecTimerWrap').classList.toggle('hidden', !isLive);
+      $('qrOverlay').classList.toggle('hidden', isLive && !isExpired);
+      const overlaySpan = $('qrOverlay').querySelector('span');
+      if (overlaySpan) {
+        overlaySpan.textContent = isExpired ? I18N[lang].windowExpiredDesc : I18N[lang].startToShowLive;
+      }
+      $('btnExtend').classList.toggle('border-[#f5b942]', isExpired);
+      $('btnExtend').classList.toggle('text-[#f5b942]', isExpired);
+      $('btnExtend').classList.toggle('animate-pulse', isExpired);
+      $('sessionConfigPanel').classList.toggle('hidden', isLive);
+
+      $('btnStartEndText').textContent = isLive ? I18N[lang].endSession : I18N[lang].startSession;
+      $('btnStartEnd').className = isLive
+        ? 'px-4 py-2.5 rounded-xl text-sm font-bold bg-[#b3261e] hover:bg-[#911d17] text-white shadow-sm transition flex items-center gap-2'
+        : 'px-4 py-2.5 rounded-xl text-sm font-bold bg-[#6e1d2c] dark:bg-[#8f2639] hover:bg-[#581623] dark:hover:bg-[#a62d43] text-white shadow-sm transition flex items-center gap-2';
+
+      $('btnExtend').disabled = !isLive;
+      $('btnSpotCheck').disabled = !isLive;
+      $('btnSpotCheck').textContent = (isLive && activeSession.spotCheckActive) ? I18N[lang].endSpotCheck : I18N[lang].triggerSpotCheck;
+      $('btnProjector').disabled = !isLive;
+
+      if (activeSession) {
+        $('lecCourseSummary').textContent = `${activeSession.course} • ${activeSession.room}`;
+        updateStaticQr(activeSession.code);
+      }
+
+      renderAttendanceTable();
+      renderBlockedList();
+    }
+
+    function getSessionAttendance() {
+      if (!activeSession) return [];
+      return allAttendance.filter(a => a.sessionCode === activeSession.code);
+    }
+
+    function getSessionBlocked() {
+      if (!activeSession) return [];
+      return allBlocked.filter(b => b.sessionCode === activeSession.code);
+    }
+
+    function formatTimeDelta(deltaMs) {
+      const s = Math.max(0, Math.round(deltaMs / 1000));
+      if (s < 60) return `${s}s`;
+      const m = Math.floor(s / 60);
+      const rem = s % 60;
+      return rem > 0 ? `${m}m ${rem}s` : `${m}m`;
+    }
+
+    function computeDynamicFlags(records, blocked = []) {
+      const devGroups = new Map();
+      const hwGroups = new Map();
+      const idCount = new Map();
+      const blockedByMatchedId = new Map();
+
+      for (const b of blocked) {
+        const mid = String(b.matchedStudentId || '').trim();
+        if (mid) {
+          if (!blockedByMatchedId.has(mid)) blockedByMatchedId.set(mid, []);
+          blockedByMatchedId.get(mid).push(b);
+        }
+      }
+
+      for (const r of records) {
+        const sid = String(r.studentId || '').trim();
+        idCount.set(sid, (idCount.get(sid) || 0) + 1);
+        if (r.deviceHash) {
+          if (!devGroups.has(r.deviceHash)) devGroups.set(r.deviceHash, []);
+          devGroups.get(r.deviceHash).push(r);
+        }
+        if (r.hwHash) {
+          if (!hwGroups.has(r.hwHash)) hwGroups.set(r.hwHash, []);
+          hwGroups.get(r.hwHash).push(r);
+        }
+      }
+
+      // Assign stable Pair # numbers to any colliding device or hardware cluster
+      let nextPairNum = 1;
+      const clusterPairNum = new Map();
+
+      for (const [key, list] of devGroups.entries()) {
+        const uniqIds = new Set(list.map(x => String(x.studentId || '').trim()));
+        if (uniqIds.size > 1) {
+          list.sort((a, b) => (a.timestampMs || 0) - (b.timestampMs || 0));
+          clusterPairNum.set('DEV:' + key, nextPairNum++);
+        }
+      }
+      for (const [key, list] of hwGroups.entries()) {
+        const uniqIds = new Set(list.map(x => String(x.studentId || '').trim()));
+        if (uniqIds.size > 1) {
+          list.sort((a, b) => (a.timestampMs || 0) - (b.timestampMs || 0));
+          clusterPairNum.set('HW:' + key, nextPairNum++);
+        }
+      }
+
+      return records.map(r => {
+        const sid = String(r.studentId || '').trim();
+        const merged = new Set(Array.isArray(r.flags) ? r.flags : []);
+        let pairNum = null;
+        let pairOrder = 0; // 1 = first (original), 2+ = subsequent (suspected proxy)
+        let linkedLabel = '';
+        let timeGapLabel = '';
+        let severity = 'none'; // 'none' | 'warn' | 'high'
+
+        // Check Same Device Collision
+        const devList = r.deviceHash ? devGroups.get(r.deviceHash) : null;
+        const devCollision = devList && new Set(devList.map(x => String(x.studentId || '').trim())).size > 1;
+
+        // Check Same Hardware Collision (Incognito / cleared cache / identical phone)
+        const hwList = r.hwHash ? hwGroups.get(r.hwHash) : null;
+        const hwCollision = hwList && new Set(hwList.map(x => String(x.studentId || '').trim())).size > 1;
+
+        const activeCluster = devCollision ? devList : (hwCollision ? hwList : null);
+        if (activeCluster) {
+          pairNum = devCollision ? clusterPairNum.get('DEV:' + r.deviceHash) : clusterPairNum.get('HW:' + r.hwHash);
+          const idxInCluster = activeCluster.findIndex(x => x.docId === r.docId);
+          pairOrder = idxInCluster >= 0 ? (idxInCluster + 1) : 1;
+          const firstRec = activeCluster[0];
+          const others = activeCluster.filter(x => x.docId !== r.docId);
+
+          if (pairOrder === 1) {
+            const nextRec = others[0];
+            const delta = nextRec ? formatTimeDelta((nextRec.timestampMs || 0) - (r.timestampMs || 0)) : '';
+            linkedLabel = others.map(o => `${o.name} (#${o.studentId})`).join(', ');
+            timeGapLabel = delta ? `next +${delta}` : '';
+            severity = devCollision ? 'high' : 'warn';
+          } else {
+            const delta = formatTimeDelta((r.timestampMs || 0) - (firstRec.timestampMs || 0));
+            linkedLabel = `${firstRec.name} (#${firstRec.studentId})`;
+            timeGapLabel = `+${delta}`;
+            severity = (devCollision || r.incognitoLikely || r.osType === 'android') ? 'high' : 'warn';
+          }
+
+          if (devCollision) merged.add('Same Device Collision');
+          else merged.add('Same Hardware / Incognito?');
+        }
+
+        if (idCount.get(sid) > 1) {
+          merged.add('Duplicate Student ID');
+          severity = 'high';
+        }
+
+        // Cross-reference Blocked Proxy Attempts initiated from THIS student's phone!
+        const blockedProxies = blockedByMatchedId.get(sid) || [];
+        if (blockedProxies.length > 0) {
+          const targets = blockedProxies.map(b => `#${b.studentId}`).slice(0, 2).join(', ');
+          merged.add(`Tried Proxy for ${targets}`);
+          severity = 'high';
+        }
+
+        const effectiveFlags = Array.from(merged);
+        const isFlagged = effectiveFlags.length > 0 && !r.manuallyApproved;
+        return { ...r, effectiveFlags, isFlagged, pairNum, pairOrder, linkedLabel, timeGapLabel, blockedProxies, severity };
+      });
+    }
+
+    function renderAttendanceTable() {
+      const rawRecords = getSessionAttendance();
+      const blocked = getSessionBlocked();
+      const records = computeDynamicFlags(rawRecords, blocked);
+
+      const total = records.length;
+      const spotCount = records.filter(r => r.spotChecked).length;
+      const flaggedCount = records.filter(r => r.isFlagged).length;
+
+      $('kpiPresent').textContent = total;
+      $('attCountBadge').textContent = total;
+      if ($('projPresentCount')) $('projPresentCount').textContent = total;
+      $('kpiSpot').textContent = total > 0 ? `${Math.round((spotCount / total) * 100)}%` : '0%';
+      $('kpiFlagged').textContent = flaggedCount;
+      $('kpiBlocked').textContent = blocked.length;
+
+      const q = $('searchAtt').value.trim().toLowerCase();
+      const fac = $('filterFaculty').value;
+      const filtered = records.filter(r => {
+        if (fac === 'FLAGGED' && !r.isFlagged) return false;
+        if (fac !== 'ALL' && fac !== 'FLAGGED' && r.faculty !== fac) return false;
+        if (q && !String(r.name || '').toLowerCase().includes(q) && !String(r.studentId || '').toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const tbody = $('attTableBody');
+      tbody.innerHTML = '';
+      $('attEmptyState').classList.toggle('hidden', filtered.length > 0);
+
+      filtered.forEach((r, idx) => {
+        const tr = document.createElement('tr');
+        tr.className = 'row-enter ' + (r.isFlagged
+          ? (r.severity === 'high' ? 'bg-[#ff8d85]/10' : 'bg-[#f5b942]/10')
+          : 'hover:bg-[#fafafa] dark:hover:bg-[#0c0c0e]/50');
+
+        const timeStr = new Date(r.timestampMs || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const spotBadge = r.spotChecked
+          ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-[#5fd68a]/20 text-[#0f7a3b] dark:text-[#5fd68a]">✓ Verified</span>`
+          : `<span class="text-xs text-[#52525b] dark:text-[#a1a1aa]">—</span>`;
+
+        let trustHtml = '';
+        if (!r.isFlagged) {
+          trustHtml = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-[#5fd68a]/15 text-[#0f7a3b] dark:text-[#5fd68a]">✓ Trusted</span>`;
+        } else {
+          const pills = [];
+          if (r.pairNum) {
+            const roleText = r.pairOrder === 1
+              ? (lang === 'ar' ? `زوج #${r.pairNum} • الأول (الأصلي)` : `Pair #${r.pairNum} • 1st (Original)`)
+              : (lang === 'ar' ? `زوج #${r.pairNum} • #${r.pairOrder} (مشتبه بالوكالة)` : `Pair #${r.pairNum} • #${r.pairOrder} (Proxy?)`);
+            const badgeCls = r.pairOrder === 1
+              ? 'bg-[#f5b942]/20 text-[#b57c00] dark:text-[#f5b942]'
+              : 'bg-[#ff8d85]/20 text-[#b3261e] dark:text-[#ff8d85]';
+            pills.push(`<div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold ${badgeCls}">${escapeHtml(roleText)}</div>`);
+            if (r.linkedLabel) {
+              const linkPrefix = r.pairOrder === 1 ? (lang === 'ar' ? 'مع:' : 'w/') : (lang === 'ar' ? 'نفس هاتف:' : 'Same phone as');
+              pills.push(`<div class="text-[10px] text-[#52525b] dark:text-[#a1a1aa] mt-0.5">${escapeHtml(linkPrefix)} <span class="font-semibold text-[#18181b] dark:text-[#f4f4f5]">${escapeHtml(r.linkedLabel)}</span>${r.timeGapLabel ? ` <span class="font-mono text-[#f5b942]">(${escapeHtml(r.timeGapLabel)})</span>` : ''}</div>`);
+            }
+          }
+          if (r.blockedProxies && r.blockedProxies.length > 0) {
+            const targets = r.blockedProxies.map(b => `${b.name} (#${b.studentId})`).slice(0, 2).join(', ');
+            const proxyMsg = lang === 'ar' ? `حاول تسجيل: ${targets}` : `Tried proxy for: ${targets}`;
+            pills.push(`<div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-[#ff8d85]/20 text-[#b3261e] dark:text-[#ff8d85] mt-0.5">${escapeHtml(proxyMsg)}</div>`);
+          }
+          if (pills.length === 0) {
+            pills.push(`<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-[#f5b942]/20 text-[#b57c00] dark:text-[#f5b942]" title="${escapeHtml(r.effectiveFlags.join(', '))}">⚠ ${escapeHtml(r.effectiveFlags[0])}</span>`);
+          }
+          trustHtml = `<div class="flex flex-col items-start gap-0.5">${pills.join('')}</div>`;
+        }
+
+        const incogBadge = r.incognitoLikely
+          ? `<span class="ml-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#ff8d85]/20 text-[#b3261e] dark:text-[#ff8d85]">Incognito</span>`
+          : '';
+        const metaParts = [r.deviceLabel || r.osType || '', r.hwHash ? r.hwHash.slice(0, 9) : ''].filter(Boolean).join(' • ');
+
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 font-mono text-xs text-[#52525b] dark:text-[#a1a1aa]">${idx + 1}</td>
+          <td class="py-2.5 px-3 font-semibold">
+            <div class="flex items-center flex-wrap gap-1">
+              <span>${escapeHtml(r.name)}</span>${incogBadge}
+            </div>
+            <div class="text-[10px] font-mono text-[#52525b] dark:text-[#a1a1aa]">${escapeHtml(r.deviceHash || '')}${metaParts ? ' • ' + escapeHtml(metaParts) : ''}</div>
+          </td>
+          <td class="py-2.5 px-3 font-mono text-xs">${escapeHtml(r.studentId)}</td>
+          <td class="py-2.5 px-3 text-xs">${escapeHtml(r.faculty)}</td>
+          <td class="py-2.5 px-3 font-mono text-xs">${timeStr}</td>
+          <td class="py-2.5 px-3">${spotBadge}</td>
+          <td class="py-2.5 px-3">${trustHtml}</td>
+          <td class="py-2.5 px-3 text-right rtl:text-left whitespace-nowrap">
+            ${r.isFlagged ? `<button data-approve="${escapeHtml(r.docId)}" class="text-xs font-bold text-[#0f7a3b] dark:text-[#5fd68a] hover:underline mx-1">Approve</button>` : ''}
+            <button data-remove="${escapeHtml(r.docId)}" class="text-xs font-semibold text-[#b3261e] dark:text-[#ff8d85] hover:underline mx-1">Remove</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      tbody.querySelectorAll('[data-approve]').forEach(btn => {
+        btn.onclick = async () => {
+          const id = btn.getAttribute('data-approve');
+          if (db && currentUser) {
+            await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'attendance', id), {
+              approved: true,
+              manuallyApproved: true,
+              flags: []
+            });
+          } else {
+            const rec = allAttendance.find(x => x.docId === id);
+            if (rec) { rec.approved = true; rec.manuallyApproved = true; rec.flags = []; }
+            renderAttendanceTable();
+          }
+          showToast('Student attendance approved', 'ok');
+        };
+      });
+
+      tbody.querySelectorAll('[data-remove]').forEach(btn => {
+        btn.onclick = async () => {
+          const id = btn.getAttribute('data-remove');
+          const rec = allAttendance.find(x => x.docId === id);
+          if (db && currentUser) {
+            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'attendance', id));
+            // Also release associated device & hardware locks if lecturer removes record
+            if (rec && rec.sessionCode && rec.deviceHash) {
+              try { await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'device_locks', `${rec.sessionCode}__${rec.deviceHash}`)); } catch (e) {}
+            }
+            if (rec && rec.sessionCode && rec.hwHash) {
+              try { await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'hw_locks', `${rec.sessionCode}__${rec.hwHash}`)); } catch (e) {}
+            }
+          } else {
+            allAttendance = allAttendance.filter(x => x.docId !== id);
+            renderAttendanceTable();
+          }
+          showToast('Record removed', 'info');
+        };
+      });
+    }
+
+    function renderBlockedList() {
+      const blocked = getSessionBlocked();
+      $('blockedCountBadge').textContent = blocked.length;
+      const container = $('blockedList');
+      container.innerHTML = '';
+      if (!blocked.length) {
+        container.innerHTML = `<div class="text-[#52525b] dark:text-[#a1a1aa] py-4 text-center">${I18N[lang].noBlockedYet}</div>`;
+        return;
+      }
+      blocked.forEach(b => {
+        const div = document.createElement('div');
+        div.className = 'p-2.5 rounded-xl bg-[#ff8d85]/10 border border-[#ff8d85]/30 flex flex-col gap-0.5';
+        const t = new Date(b.timestampMs || b.blockedAt || Date.now()).toLocaleTimeString();
+        div.innerHTML = `
+          <div class="flex justify-between font-bold text-[#b3261e] dark:text-[#ff8d85]">
+            <span>${escapeHtml(b.name)} (${escapeHtml(b.studentId)})</span>
+            <span class="font-mono text-[11px]">${t}</span>
+          </div>
+          <div class="text-[#18181b] dark:text-[#f4f4f5]">${escapeHtml(b.reason)}</div>
+          <div class="text-[10px] font-mono text-[#52525b] dark:text-[#a1a1aa]">${b.deviceLabel ? escapeHtml(b.deviceLabel) + ' • ' : ''}${b.incognitoLikely ? 'Incognito • ' : ''}HW: ${escapeHtml(b.hwHash || '—')} • IP: ${escapeHtml(b.ip || '—')}</div>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    async function deleteSessionAndData(sessionCode) {
+      if (!lecturerUnlocked || !sessionCode) return;
+      const ok = confirm(lang === 'ar'
+        ? `هل تريد حذف الجلسة ${sessionCode} وجميع سجلات حضورها نهائياً؟`
+        : `Permanently delete session ${sessionCode} and all its attendance & lock records?`);
+      if (!ok) return;
+
+      showToast(lang === 'ar' ? `جارٍ حذف الجلسة ${sessionCode}...` : `Deleting session ${sessionCode}...`, 'info');
+
+      if (db && currentUser) {
+        try {
+          const cols = ['attendance', 'blocked_attempts', 'device_locks', 'hw_locks'];
+          for (const colName of cols) {
+            const qRef = query(
+              collection(db, 'artifacts', appId, 'public', 'data', colName),
+              where('sessionCode', '==', sessionCode)
+            );
+            const snap = await getDocs(qRef);
+            for (let i = 0; i < snap.docs.length; i += 400) {
+              const batch = writeBatch(db);
+              snap.docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+              await batch.commit();
+            }
+          }
+          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sessions', sessionCode));
+          showToast(lang === 'ar' ? `تم حذف الجلسة ${sessionCode} بالكامل.` : `Deleted session ${sessionCode} cleanly.`, 'ok');
+        } catch (err) {
+          console.error('Delete session error:', err);
+          showToast(lang === 'ar' ? 'حدث خطأ أثناء حذف الجلسة.' : 'Failed to delete session.', 'bad');
+        }
+      } else {
+        allSessions = allSessions.filter(s => s.code !== sessionCode);
+        allAttendance = allAttendance.filter(a => a.sessionCode !== sessionCode);
+        allBlocked = allBlocked.filter(b => b.sessionCode !== sessionCode);
+        if (activeSession && activeSession.code === sessionCode) activeSession = allSessions[0] || null;
+        renderLecturerUI();
+        renderSessionHistory();
+      }
+    }
+
+    function renderSessionHistory() {
+      const container = $('sessionHistoryList');
+      container.innerHTML = '';
+      if (!allSessions.length) {
+        container.innerHTML = `<div class="text-[#52525b] dark:text-[#a1a1aa] py-4 text-center">${I18N[lang].noHistoryYet}</div>`;
+        return;
+      }
+      allSessions.slice(0, 15).forEach(s => {
+        const isSelected = activeSession && activeSession.code === s.code;
+        const countLabel = isSelected
+          ? ` • ${allAttendance.filter(a => a.sessionCode === s.code).length} ${lang === 'ar' ? 'حاضر' : 'present'}`
+          : '';
+        const div = document.createElement('div');
+        div.className = `p-2.5 rounded-xl bg-[#fafafa] dark:bg-[#0c0c0e] border ${isSelected ? 'border-[#2457d6] dark:border-[#6e96ff]' : 'border-[#e4e4e7] dark:border-[#26262b]'} flex items-center justify-between gap-2 cursor-pointer hover:border-[#6e1d2c] dark:hover:border-[#e17b8e] transition`;
+        div.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="font-bold truncate">${escapeHtml(s.course)} <span class="font-mono text-[#6e1d2c] dark:text-[#e17b8e]">(${escapeHtml(s.code)})</span></div>
+            <div class="text-[11px] text-[#52525b] dark:text-[#a1a1aa]">${new Date(s.createdAtMs).toLocaleString()}${countLabel}</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${s.active ? 'bg-[#5fd68a]/20 text-[#0f7a3b] dark:text-[#5fd68a]' : 'bg-[#dde2e8] dark:bg-[#2a313b] text-[#52525b] dark:text-[#a1a1aa]'}">${s.active ? 'LIVE' : 'ENDED'}</span>
+            ${!s.active ? `<button data-del-session="${escapeHtml(s.code)}" class="p-1 rounded-lg text-[#b3261e] dark:text-[#ff8d85] hover:bg-[#ff8d85]/15 transition" title="Delete session & test data">Delete</button>` : ''}
+          </div>
+        `;
+        div.onclick = (e) => {
+          if (e.target && e.target.closest('[data-del-session]')) return;
+          activeSession = s;
+          watchLecturerSessionData(s.code);
+          updateStaticQr(s.code);
+          renderLecturerUI();
+          renderSessionHistory();
+          showToast(`${lang === 'ar' ? 'تم تحميل الجلسة' : 'Loaded session'} ${s.code}`, 'info');
+        };
+        const delBtn = div.querySelector('[data-del-session]');
+        if (delBtn) {
+          delBtn.onclick = (e) => {
+            e.stopPropagation();
+            deleteSessionAndData(s.code);
+          };
+        }
+        container.appendChild(div);
+      });
+    }
+
+    /* =========================================================================
+       10. REAL EXCEL (.xlsx) & CSV EXPORT (SheetJS)
+       ========================================================================= */
+    function exportExcel() {
+      if (!activeSession) return showToast('No session selected', 'warn');
+      if (typeof XLSX === 'undefined') return showToast('Excel library still loading...', 'bad');
+
+      const blocked = getSessionBlocked();
+      const records = computeDynamicFlags(getSessionAttendance(), blocked);
+
+      const attRows = records.map((r, i) => ({
+        '#': i + 1,
+        'Student Name': r.name,
+        'Student ID': r.studentId,
+        'Faculty': r.faculty,
+        'Check-in Time': new Date(r.timestampMs || Date.now()).toLocaleString(),
+        'Spot-Checked': r.spotChecked ? 'Yes' : 'No',
+        'Status': r.isFlagged ? `Flagged (${r.effectiveFlags.join('; ')})` : 'Verified',
+        'Match Pair': r.pairNum ? `Pair #${r.pairNum} (#${r.pairOrder})` : '',
+        'Linked Student': r.linkedLabel || '',
+        'Time Gap': r.timeGapLabel || '',
+        'Phone / OS': r.deviceLabel || r.osType || '',
+        'Incognito': r.incognitoLikely ? 'Likely' : 'Normal',
+        'Device ID': r.deviceHash || '',
+        'HW Signature': r.hwHash || '',
+        'IP Address': r.ip || ''
+      }));
+
+      const blkRows = blocked.map((b, i) => ({
+        '#': i + 1,
+        'Time': new Date(b.timestampMs || b.blockedAt || Date.now()).toLocaleString(),
+        'Name': b.name,
+        'Student ID': b.studentId,
+        'Reason': b.reason,
+        'Device Hash': b.deviceHash || '',
+        'HW Signature': b.hwHash || '',
+        'IP Address': b.ip || ''
+      }));
+
+      const summaryRows = [
+        { Metric: 'Session Code', Value: activeSession.code },
+        { Metric: 'Course', Value: activeSession.course },
+        { Metric: 'Room / Hall', Value: activeSession.room },
+        { Metric: 'Total Present', Value: records.length },
+        { Metric: 'Spot-Checked', Value: records.filter(r => r.spotChecked).length },
+        { Metric: 'Flagged for Review', Value: records.filter(r => r.isFlagged).length },
+        { Metric: 'Blocked Attempts', Value: blocked.length },
+        { Metric: 'Exported At', Value: new Date().toLocaleString() }
+      ];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(attRows.length ? attRows : [{ Info: 'No attendance records' }]), 'Attendance');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(blkRows.length ? blkRows : [{ Info: 'No blocked attempts' }]), 'Blocked_Attempts');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), 'Session_Summary');
+
+      XLSX.writeFile(wb, `SmartAttendance_${activeSession.code}.xlsx`);
+      showToast('Downloaded .xlsx workbook!', 'ok');
+    }
+
+    function exportCsv() {
+      if (!activeSession) return showToast('No session selected', 'warn');
+      const records = computeDynamicFlags(getSessionAttendance(), getSessionBlocked());
+      const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csv = ['#,Name,Student ID,Faculty,Time,Spot-Checked,Status,Device ID']
+        .concat(records.map((r, i) => [
+          i + 1,
+          q(r.name),
+          q(r.studentId),
+          q(r.faculty),
+          q(new Date(r.timestampMs || Date.now()).toLocaleTimeString()),
+          r.spotChecked ? 'Yes' : 'No',
+          q(r.isFlagged ? `Flagged (${r.effectiveFlags.join('; ')})` : 'Verified'),
+          q(r.deviceHash || '')
+        ].join(',')))
+        .join('\n');
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `SmartAttendance_${activeSession.code}.csv`;
+      a.click();
+    }
+
+    /* =========================================================================
+       11. STUDENT CHECK-IN, DEVICE LOCK UI, REAL CAMERA SCANNER (jsQR)
+       ========================================================================= */
+    function resolveCurrentStudentSession(code) {
+      const clean = String(code || '').trim().toUpperCase();
+      if (!clean) return null;
+      if (studentLiveSession && studentLiveSession.code === clean) return studentLiveSession;
+      if (activeSession && activeSession.code === clean) return activeSession;
+      return allSessions.find(s => s.code === clean) || null;
+    }
+
+    async function fetchSessionByCode(code) {
+      const local = resolveCurrentStudentSession(code);
+      if (local) return local;
+      if (!db || !currentUser || !code) return null;
+      try {
+        const snap = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sessions', code));
+        if (snap.exists()) {
+          studentLiveSession = { id: snap.id, ...snap.data() };
+          return studentLiveSession;
+        }
+      } catch (e) { console.warn('Session fetch error:', e); }
+      return null;
+    }
+
+    async function applyStudentLockUI(code, sess) {
+      const banner = $('deviceLockBanner');
+      const lock = code ? await getSessionLock(code) : null;
+
+      if (!lock) {
+        banner.classList.add('hidden');
+        $('stName').disabled = false;
+        $('stId').disabled = false;
+        $('stFaculty').disabled = false;
+        $('btnOpenCamera').disabled = false;
+        $('btnSimCamera').disabled = false;
+        return;
+      }
+
+      // Auto-fill and lock fields to original checked-in student so proxy check-in is impossible
+      $('stName').value = lock.name || '';
+      $('stId').value = lock.studentId || '';
+      if (lock.faculty) $('stFaculty').value = lock.faculty;
+      $('stName').disabled = true;
+      $('stId').disabled = true;
+      $('stFaculty').disabled = true;
+
+      const courseTitle = lock.course || (sess && sess.course) || code;
+      const recordedTime = lock.timestampMs ? new Date(lock.timestampMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+      const recordedDate = lock.timestampMs ? new Date(lock.timestampMs).toLocaleDateString() : '';
+
+      if (sess && sess.active && sess.spotCheckActive && !lock.spotChecked) {
+        // Spot-check round open: allow camera ONLY for this exact student
+        $('btnOpenCamera').disabled = false;
+        $('btnSimCamera').disabled = false;
+        banner.className = 'rounded-2xl p-4 text-xs sm:text-sm font-semibold border bg-[#f5b942]/15 border-[#f5b942] text-[#b57c00] dark:text-[#f5b942]';
+        banner.innerHTML = `
+          <div class="font-extrabold flex items-center gap-1.5">${lang === 'ar' ? 'الفحص المفاجئ نشط الآن!' : 'Spot-Check Active!'}</div>
+          <div class="mt-1">${lang === 'ar'
+            ? `امسح الكود المتغير لتأكيد بقائك في المحاضرة (${escapeHtml(lock.name)} – ${escapeHtml(lock.studentId)}). بيانات الطالب مقفولة على هذا الهاتف.`
+            : `Scan the live QR to confirm your presence (${escapeHtml(lock.name)} – ${escapeHtml(lock.studentId)}). Student details are locked to this phone.`}</div>
+        `;
+        banner.classList.remove('hidden');
+      } else {
+        // Persistent Attendance Receipt Card + Device Lock
+        $('btnOpenCamera').disabled = true;
+        $('btnSimCamera').disabled = true;
+        stopCamera();
+        banner.className = 'rounded-2xl p-4 text-xs sm:text-sm border bg-[#5fd68a]/15 border-[#5fd68a] text-[#0f7a3b] dark:text-[#5fd68a] space-y-2';
+        banner.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <div class="font-extrabold text-sm flex items-center gap-1.5">
+              
+              <svg class="w-4 h-4 text-[#0f7a3b] dark:text-[#5fd68a] shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path class="check-stroke" stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>${lang === 'ar' ? 'إيصال تأكيد الحضور' : 'Attendance Confirmed Receipt'}</span>
+            </div>
+            <span class="font-mono text-[11px] px-2 py-0.5 rounded-lg bg-[#5fd68a]/25 font-bold">${escapeHtml(code)}</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 text-xs bg-white/60 dark:bg-[#0c0c0e]/60 rounded-xl p-2.5 text-[#18181b] dark:text-[#f4f4f5]">
+            <div><span class="text-[#52525b] dark:text-[#a1a1aa]">${lang === 'ar' ? 'الطالب:' : 'Student:'}</span> <b>${escapeHtml(lock.name)}</b></div>
+            <div><span class="text-[#52525b] dark:text-[#a1a1aa]">${lang === 'ar' ? 'الرقم:' : 'ID:'}</span> <b class="font-mono">${escapeHtml(lock.studentId)}</b></div>
+            <div class="col-span-2 truncate"><span class="text-[#52525b] dark:text-[#a1a1aa]">${lang === 'ar' ? 'المادة:' : 'Course:'}</span> <b>${escapeHtml(courseTitle)}</b></div>
+            <div><span class="text-[#52525b] dark:text-[#a1a1aa]">${lang === 'ar' ? 'الوقت:' : 'Time:'}</span> <b class="font-mono">${escapeHtml(recordedTime)}</b></div>
+            <div><span class="text-[#52525b] dark:text-[#a1a1aa]">${lang === 'ar' ? 'التاريخ:' : 'Date:'}</span> <b class="font-mono">${escapeHtml(recordedDate)}</b></div>
+          </div>
+          <div class="text-[11px] font-semibold flex items-center justify-between flex-wrap gap-1">
+            <span>${lang === 'ar' ? 'هذا الجهاز مقفول على هذه الجلسة لمنع التسجيل لطالب آخر.' : 'Device locked for this session to prevent proxy check-ins.'}</span>
+            ${lock.spotChecked ? `<span class="px-2 py-0.5 rounded-md bg-[#5fd68a]/30 font-bold">✓ ${lang === 'ar' ? 'تم الفحص المفاجئ' : 'Spot-Check Verified'}</span>` : ''}
+          </div>
+        `;
+        banner.classList.remove('hidden');
+      }
+    }
+
+    async function renderStudentStatus() {
+      const code = $('stSessionCode').value.trim().toUpperCase();
+      const sess = resolveCurrentStudentSession(code);
+
+      $('stNetStatus').textContent = simulatedNet === 'wifi' ? `WiFi (${detectedPublicIp})` : 'Mobile Data (Off-Campus)';
+      $('stNetStatus').className = simulatedNet === 'wifi'
+        ? 'text-xs font-bold mt-0.5 text-[#0f7a3b] dark:text-[#5fd68a] truncate'
+        : 'text-xs font-bold mt-0.5 text-[#b3261e] dark:text-[#ff8d85] truncate';
+
+      if (sess && sess.active) {
+        $('stSessStatus').textContent = `${sess.code} (LIVE)`;
+        $('stSessStatus').className = 'text-xs font-bold mt-0.5 text-[#0f7a3b] dark:text-[#5fd68a] truncate';
+        $('stRoundStatus').textContent = sess.spotCheckActive ? I18N[lang].roundSpot : I18N[lang].roundInitial;
+      } else {
+        $('stSessStatus').textContent = code ? (lang === 'ar' ? 'غير نشطة' : 'Inactive / Not Found') : (lang === 'ar' ? 'أدخل الكود' : 'Enter Code');
+        $('stSessStatus').className = 'text-xs font-bold mt-0.5 text-[#52525b] dark:text-[#a1a1aa] truncate';
+        $('stRoundStatus').textContent = I18N[lang].roundInitial;
+      }
+
+      await applyStudentLockUI(code, sess);
+    }
+
+    function validateStudentForm() {
+      const code = normalizeDigits($('stSessionCode').value).trim().toUpperCase();
+      const name = $('stName').value.trim();
+      const studentId = normalizeDigits($('stId').value).replace(/\s+/g, '').trim();
+      const email = '';
+      const faculty = $('stFaculty').value;
+
+      // Reflect normalized ASCII digits back into inputs so Arabic numerals are converted visibly
+      if ($('stSessionCode').value.trim().toUpperCase() !== code) $('stSessionCode').value = code;
+      if ($('stId').value.trim() !== studentId) $('stId').value = studentId;
+
+      if (!code || !name || !studentId) {
+        showStudentFeedback(false, lang === 'ar' ? 'يرجى إدخال كود الجلسة والاسم والرقم الجامعي أولاً.' : 'Please enter Session Code, Full Name, and Student ID first.');
+        return null;
+      }
+      if (!/^[a-zA-Z0-9_-]{2,20}$/.test(studentId)) {
+        showStudentFeedback(false, lang === 'ar'
+          ? 'الرقم الجامعي يجب أن يحتوي على أرقام إنجليزية فقط بدون رموز (على الأقل رقمين).'
+          : 'Student ID must contain valid alphanumeric digits only (at least 2 characters).');
+        return null;
+      }
+      return { code, name, studentId, email, faculty };
+    }
+
+    function renderTokenChips(required = 5) {
+      const wrap = $('tokenChips');
+      wrap.innerHTML = '';
+      for (let i = 0; i < required; i++) {
+        const item = scannedTokens[i];
+        const span = document.createElement('span');
+        span.className = item
+          ? 'px-2.5 py-1 rounded-lg font-mono text-xs font-bold bg-[#5fd68a]/20 border border-[#5fd68a] text-[#0f7a3b] dark:text-[#5fd68a]'
+          : 'px-2.5 py-1 rounded-lg font-mono text-xs bg-[#fafafa] dark:bg-[#0c0c0e] border border-[#e4e4e7] dark:border-[#26262b] text-[#52525b]';
+        span.textContent = item ? item.token : '· · · ·';
+        wrap.appendChild(span);
+      }
+      if ($('camProgressText')) {
+        $('camProgressText').textContent = `${scannedTokens.length} / ${required}`;
+      }
+    }
+
+    function isIosDevice() {
+      const ua = navigator.userAgent || '';
+      return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    }
+
+    function isInAppBrowser() {
+      const ua = navigator.userAgent || '';
+      if (/FBAN|FBAV|Instagram|WhatsApp|Snapchat|Line\/|MicroMessenger|TikTok|BytedanceWebview|LinkedInApp|Twitter|Telegram/i.test(ua)) {
+        return true;
+      }
+      // Detect generic iOS WebView (iOS device without standard Safari/Chrome/Firefox/Edge token)
+      if (isIosDevice() && !/Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS/i.test(ua)) {
+        return true;
+      }
+      return false;
+    }
+
+    function updateInAppBrowserBanner() {
+      const banner = $('inAppBrowserBanner');
+      if (!banner) return;
+      const inApp = isInAppBrowser();
+      const missingMedia = !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function';
+      if (inApp || (isIosDevice() && missingMedia)) {
+        $('inAppBrowserText').textContent = lang === 'ar'
+          ? 'أنت تفتح الصفحة من داخل متصفح تطبيق (مثل واتساب أو إنستغرام)، ونظام iOS يمنع الكاميرا داخله. اضغط على أيقونة Safari بالأسفل أو انسخ الرابط وافتحه في متصفح Safari مباشرة.'
+          : 'You opened this page inside an in-app browser (e.g., WhatsApp/Instagram). iOS blocks camera access here — tap the Safari icon or copy the link and open it directly in Safari.';
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
+    async function requestCameraStreamWithFallback() {
+      const facing = useRearCamera ? 'environment' : 'user';
+      // 1. Optimal 720p constraints (prevents 4K lag & slow jsQR decoding on modern iPhones)
+      const attempts = [
+        {
+          audio: false,
+          video: {
+            facingMode: { ideal: facing },
+            width: { ideal: 1280, max: 1280 },
+            height: { ideal: 720, max: 720 },
+            frameRate: { ideal: 24, max: 30 }
+          }
+        },
+        // 2. Fallback: simple facingMode constraint for older iOS / Android browsers
+        {
+          audio: false,
+          video: { facingMode: facing }
+        },
+        // 3. Final fallback: any available camera
+        {
+          audio: false,
+          video: true
+        }
+      ];
+
+      let lastErr = null;
+      for (const constraints of attempts) {
+        try {
+          return await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (err) {
+          lastErr = err;
+          // Do not retry if user explicitly denied permission or no camera hardware exists
+          if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError' || err.name === 'NotFoundError')) {
+            throw err;
+          }
+        }
+      }
+      throw lastErr || new Error('Camera unavailable');
+    }
+
+    async function startCameraScan() {
+      const form = validateStudentForm();
+      if (!form) return;
+
+      // Blur active input to dismiss iOS keyboard before opening camera viewfinder
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+
+      if (!window.isSecureContext || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        updateInAppBrowserBanner();
+        return showStudentFeedback(false, lang === 'ar'
+          ? 'الكاميرا غير مدعومة في هذا المتصفح. افتح الرابط في متصفح Safari (للآيفون) أو Chrome (للأندرويد) عبر HTTPS.'
+          : 'Camera is unavailable in this browser. Open this link directly in Safari (iOS) or Chrome (Android) over HTTPS.');
+      }
+
+      const sess = await fetchSessionByCode(form.code);
+      const lock = await getSessionLock(form.code);
+      if (lock && !(sess && sess.active && sess.spotCheckActive && !lock.spotChecked && lock.studentId === form.studentId)) {
+        await applyStudentLockUI(form.code, sess);
+        return showStudentFeedback(false, lang === 'ar'
+          ? 'هذا الجهاز سجل حضوره مسبقاً في هذه الجلسة.'
+          : 'This device has already checked in for this session.');
+      }
+
+      const reqCount = sess ? (sess.requiredCodes || 5) : 5;
+      const limitSec = reqCount >= 6 ? 11.5 : 9.5;
+
+      scannedTokens = [];
+      scanStartTime = 0;
+      scanTimerArmed = false;
+      lastDecodeMs = 0;
+      isScanning = true;
+      $('studentFeedback').classList.add('hidden');
+      $('tokenProgressPanel').classList.remove('hidden');
+      $('cameraPanel').classList.remove('hidden');
+      $('scanTimerBadge').textContent = `${limitSec.toFixed(1)}s`;
+      $('camStatusOverlay').textContent = lang === 'ar'
+        ? 'جارٍ تشغيل الكاميرا...'
+        : 'Starting camera...';
+      renderTokenChips(reqCount);
+
+      try {
+        cameraStream = await requestCameraStreamWithFallback();
+        if (!isScanning) {
+          stopCamera();
+          return;
+        }
+        const video = $('cameraVideo');
+        video.setAttribute('playsinline', 'true');
+        video.setAttribute('webkit-playsinline', 'true');
+        video.muted = true;
+        video.srcObject = cameraStream;
+        await video.play();
+
+        $('camStatusOverlay').textContent = lang === 'ar'
+          ? 'وجّه الكاميرا نحو الرمز المتغير على شاشة المحاضر...'
+          : "Point camera at the lecturer's live rotating QR...";
+
+        // Arm countdown ONLY after camera permission is granted & video starts playing (fixes iOS permission-dialog timeout!)
+        scanStartTime = Date.now();
+        scanTimerArmed = true;
+        requestAnimationFrame(() => scanVideoFrame(form, reqCount));
+      } catch (err) {
+        stopCamera();
+        const isDenied = err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
+        showStudentFeedback(false, lang === 'ar'
+          ? (isDenied
+              ? 'تم رفض إذن الكاميرا. في الآيفون: افتح الإعدادات ← Safari ← الكاميرا ← سماح، ثم أعد المحاولة.'
+              : 'تعذّر فتح الكاميرا. تأكد من فتح الرابط في Safari مباشرة وليس داخل واتساب أو تطبيق آخر.')
+          : (isDenied
+              ? 'Camera permission denied. On iPhone: Settings → Safari → Camera → Allow, then retry.'
+              : 'Camera access unavailable. Make sure you opened this link in Safari directly (not inside WhatsApp/Instagram).'));
+      }
+    }
+
+    function scanVideoFrame(form, reqCount) {
+      if (!isScanning) return;
+
+      const limitSec = reqCount >= 6 ? 11.5 : 9.5;
+      const now = Date.now();
+
+      if (scanTimerArmed) {
+        const elapsed = (now - scanStartTime) / 1000;
+        const rem = Math.max(0, limitSec - elapsed);
+        $('scanTimerBadge').textContent = `${rem.toFixed(1)}s`;
+
+        if (rem <= 0) {
+          stopCamera();
+          showStudentFeedback(false, lang === 'ar'
+            ? 'انتهت مهلة المسح. اقترب قليلاً ووجّه الكاميرا بثبات نحو شاشة المحاضر وحاول مجدداً.'
+            : 'Scan timed out. Move slightly closer, hold steady at the projector, and try again.');
+          return;
+        }
+      }
+
+      // Throttle jsQR decoding to ~11 fps (every 90ms) & downscale to max 640px wide for instant iOS decoding
+      const video = $('cameraVideo');
+      const canvas = $('cameraCanvas');
+      if (now - lastDecodeMs >= 90 && video.readyState >= video.HAVE_ENOUGH_DATA && video.videoWidth > 0 && typeof jsQR !== 'undefined') {
+        lastDecodeMs = now;
+        const maxDecodeWidth = 640;
+        const scale = video.videoWidth > maxDecodeWidth ? (maxDecodeWidth / video.videoWidth) : 1;
+        const targetW = Math.max(1, Math.round(video.videoWidth * scale));
+        const targetH = Math.max(1, Math.round(video.videoHeight * scale));
+
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+        if (!cameraCtx) {
+          cameraCtx = canvas.getContext('2d', { willReadFrequently: true });
+        }
+        cameraCtx.drawImage(video, 0, 0, targetW, targetH);
+        const imgData = cameraCtx.getImageData(0, 0, targetW, targetH);
+        const qr = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: 'dontInvert' });
+
+        if (qr && qr.data && qr.data.startsWith('ATT:')) {
+          const parts = qr.data.split(':');
+          if (parts.length === 4) {
+            const [, qCode, qSec, qHmac] = parts;
+            if (qCode === form.code && !scannedTokens.some(x => x.token === qHmac)) {
+              scannedTokens.push({ token: qHmac, sec: parseInt(qSec, 10), capturedAt: Date.now() });
+              safeVibrate(35);
+              renderTokenChips(reqCount);
+              $('camStatusOverlay').textContent = lang === 'ar'
+                ? `تم التقاط ${scannedTokens.length} من ${reqCount} أكواد — حافظ على ثبات الكاميرا...`
+                : `Captured ${scannedTokens.length} of ${reqCount} codes — hold steady...`;
+              if (scannedTokens.length >= reqCount) {
+                stopCamera();
+                verifyAndSubmitAttendance(form, scannedTokens);
+                return;
+              }
+            }
+          }
+        }
+      }
+      requestAnimationFrame(() => scanVideoFrame(form, reqCount));
+    }
+
+    function stopCamera() {
+      isScanning = false;
+      scanTimerArmed = false;
+      if (simInterval) { clearInterval(simInterval); simInterval = null; }
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(t => t.stop());
+        cameraStream = null;
+      }
+      const video = $('cameraVideo');
+      if (video) {
+        try { video.pause(); } catch (e) {}
+        video.srcObject = null;
+      }
+      $('cameraPanel').classList.add('hidden');
+    }
+
+    async function simulateLiveScan() {
+      if (!lecturerUnlocked) return;
+      const form = validateStudentForm();
+      if (!form) return;
+      const sess = await fetchSessionByCode(form.code);
+      if (!sess || !sess.active) {
+        return verifyAndSubmitAttendance(form, []);
+      }
+
+      const reqCount = sess.requiredCodes || 5;
+      scannedTokens = [];
+      scanStartTime = Date.now();
+      $('studentFeedback').classList.add('hidden');
+      $('tokenProgressPanel').classList.remove('hidden');
+      renderTokenChips(reqCount);
+
+      const step = async () => {
+        const sec = getServerUnixSecond();
+        const hmac = await computeHmacToken(sess.secret, sec);
+        if (!scannedTokens.some(x => x.token === hmac)) {
+          scannedTokens.push({ token: hmac, sec, capturedAt: Date.now() });
+          renderTokenChips(reqCount);
+        }
+        const rem = Math.max(0, 8.0 - (Date.now() - scanStartTime) / 1000);
+        $('scanTimerBadge').textContent = `${rem.toFixed(1)}s`;
+
+        if (scannedTokens.length >= reqCount) {
+          clearInterval(simInterval);
+          simInterval = null;
+          verifyAndSubmitAttendance(form, scannedTokens);
+        }
+      };
+
+      await step();
+      if (scannedTokens.length < reqCount) {
+        simInterval = setInterval(step, 1000);
+      }
+    }
+
+    async function simulateScreenshotReplay() {
+      if (!lecturerUnlocked) return;
+      const form = validateStudentForm();
+      if (!form) return;
+      const sess = await fetchSessionByCode(form.code) || activeSession;
+      if (!sess) return showStudentFeedback(false, 'No active session found to test replay against.');
+
+      const nowSec = getServerUnixSecond();
+      const oldTokens = [];
+      for (let i = 45; i >= 41; i--) {
+        const s = nowSec - i;
+        oldTokens.push({ token: await computeHmacToken(sess.secret, s), sec: s, capturedAt: Date.now() });
+      }
+      $('demoDrawer').classList.add('hidden');
+      verifyAndSubmitAttendance(form, oldTokens);
+    }
+
+    /* =========================================================================
+       12. MULTI-LAYER ANTI-CHEAT VERIFICATION ENGINE (ANTI-PROXY & ANTI-INCOGNITO)
+       ========================================================================= */
+    async function verifyAndSubmitAttendance(form, tokens) {
+      const nowMs = getServerNowMs();
+      const nowSec = Math.floor(nowMs / 1000);
+      const effectiveIp = simulatedNet === 'wifi' ? detectedPublicIp : '197.55.12.99';
+      const safeId = form.studentId.replace(/[^a-zA-Z0-9_-]/g, '_');
+
+      const logBlock = async (reason, meta = {}) => {
+        const entry = {
+          sessionCode: form.code,
+          name: form.name,
+          studentId: form.studentId,
+          deviceHash,
+          hwHash,
+          osType: deviceOsType,
+          deviceLabel: deviceModelLabel,
+          incognitoLikely: Boolean(incognitoLikely),
+          ip: effectiveIp,
+          reason,
+          matchedStudentId: meta.matchedStudentId || '',
+          matchedStudentName: meta.matchedStudentName || '',
+          gapSec: typeof meta.gapSec === 'number' ? meta.gapSec : null,
+          timestampMs: nowMs
+        };
+        if (db && currentUser) {
+          try {
+            await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'blocked_attempts'), entry);
+          } catch (e) { console.error('Failed to log block:', e); }
+        } else {
+          allBlocked.unshift({ docId: 'local-' + Date.now(), ...entry });
+          if (lecturerUnlocked) { renderBlockedList(); renderAttendanceTable(); }
+        }
+        showStudentFeedback(false, (lang === 'ar' ? 'تم الرفض: ' : 'Blocked: ') + reason);
+      };
+
+      // Layer 1: Active Session Check (always fetch fresh from Firestore if online)
+      let sess = null;
+      if (db && currentUser) {
+        try {
+          const sSnap = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sessions', form.code));
+          if (sSnap.exists()) sess = { id: sSnap.id, ...sSnap.data() };
+        } catch (e) { sess = resolveCurrentStudentSession(form.code); }
+      } else {
+        sess = resolveCurrentStudentSession(form.code);
+      }
+
+      if (!sess || !sess.active) return logBlock('No active session with this code.');
+
+      // Layer 2: Time Window Check
+      const activeExpiry = sess.spotCheckActive ? sess.spotCheckExpiresAtMs : sess.expiresAtMs;
+      if (nowMs > activeExpiry) return logBlock('Attendance time window has closed.');
+
+      // Layer 3: Campus Network IP Restriction
+      if (sess.enforceIp && sess.allowedIpPrefix) {
+        if (simulatedNet !== 'wifi' || !effectiveIp.startsWith(sess.allowedIpPrefix)) {
+          return logBlock(`Not on campus WiFi network (IP ${effectiveIp} rejected).`);
+        }
+      }
+
+      // Layer 4: Cryptographic HMAC-SHA256 & Consecutive Freshness Check
+      const reqCount = sess.requiredCodes || 5;
+      const validFreshSecs = new Set();
+      for (const item of tokens) {
+        if (nowSec - item.sec <= 12 && item.sec <= nowSec + 2) {
+          const expected = await computeHmacToken(sess.secret, item.sec);
+          if (expected === item.token) {
+            validFreshSecs.add(item.sec);
+          }
+        }
+      }
+      if (validFreshSecs.size < Math.max(4, reqCount - 1)) {
+        return logBlock(`Codes expired or invalid (${validFreshSecs.size}/${reqCount} fresh). Screenshot replay blocked.`);
+      }
+
+      // Resolve effective Anti-Incognito policy (backward-compatible with older strictHwLock sessions)
+      const hwPolicy = sess.hwPolicy || (sess.strictHwLock === true ? 'strict' : (sess.strictHwLock === false ? 'flag' : 'smart'));
+      const shouldBlockOnHwMatch = (policy) => {
+        if (policy === 'strict') return true;
+        if (policy === 'flag') return false;
+        // 'smart' mode: Hard-block Android & Desktop hardware matches (blocks Incognito / cleared cache immediately!),
+        // and block iOS only if private/incognito was explicitly detected; otherwise flag iPhones for review.
+        return deviceOsType !== 'ios' || incognitoLikely;
+      };
+
+      // Layer 5A: Local Multi-Storage Device Lock Check
+      const localLock = await getSessionLock(sess.code);
+      if (localLock && localLock.studentId !== form.studentId) {
+        const gapSec = Math.max(0, Math.round((nowMs - (localLock.timestampMs || nowMs)) / 1000));
+        return logBlock(
+          `Proxy check-in blocked: This phone already checked in ${localLock.name || ''} (#${localLock.studentId}) ${formatTimeDelta(gapSec * 1000)} ago.`,
+          { matchedStudentId: localLock.studentId, matchedStudentName: localLock.name || '', gapSec }
+        );
+      }
+
+      // Layer 5B & 5C: Cloud Single-Doc Lock Checks (1 read each - scales cleanly to 320+ students)
+      let hwFlagged = false;
+      const attDocId = `${sess.code}__${safeId}`;
+      const devLockId = `${sess.code}__${deviceHash}`;
+      const hwLockId = `${sess.code}__${hwHash}`;
+
+      if (db && currentUser) {
+        const attRef = doc(db, 'artifacts', appId, 'public', 'data', 'attendance', attDocId);
+        const devLockRef = doc(db, 'artifacts', appId, 'public', 'data', 'device_locks', devLockId);
+        const hwLockRef = doc(db, 'artifacts', appId, 'public', 'data', 'hw_locks', hwLockId);
+
+        const [attSnap, devLockSnap, hwLockSnap] = await Promise.all([
+          getDoc(attRef),
+          getDoc(devLockRef),
+          getDoc(hwLockRef)
+        ]);
+
+        // Hard Block #1: Persistent Device ID already used for another student
+        if (devLockSnap.exists() && devLockSnap.data().studentId !== form.studentId) {
+          const orig = devLockSnap.data();
+          const gapSec = Math.max(0, Math.round((nowMs - (orig.timestampMs || nowMs)) / 1000));
+          return logBlock(
+            `Proxy check-in blocked: Same device (${deviceHash}) already checked in ${orig.name || ''} (#${orig.studentId}) +${formatTimeDelta(gapSec * 1000)} earlier.`,
+            { matchedStudentId: orig.studentId, matchedStudentName: orig.name || '', gapSec }
+          );
+        }
+
+        // Hard Block #2 / Smart Precision Flag: Hardware Signature already used (catches Incognito & cleared cache!)
+        if (hwLockSnap.exists() && hwLockSnap.data().studentId !== form.studentId) {
+          const orig = hwLockSnap.data();
+          const gapSec = Math.max(0, Math.round((nowMs - (orig.timestampMs || nowMs)) / 1000));
+          if (shouldBlockOnHwMatch(hwPolicy)) {
+            const incTag = incognitoLikely ? ' [Incognito]' : '';
+            return logBlock(
+              `Anti-Incognito Block: Same ${deviceModelLabel} (${hwHash}) already checked in ${orig.name || ''} (#${orig.studentId}) +${formatTimeDelta(gapSec * 1000)} earlier${incTag}.`,
+              { matchedStudentId: orig.studentId, matchedStudentName: orig.name || '', gapSec }
+            );
+          } else {
+            hwFlagged = true;
+          }
+        }
+
+        // Spot-Check Upgrade or Duplicate Student ID Check
+        if (attSnap.exists()) {
+          const existing = attSnap.data();
+          if (sess.spotCheckActive && !existing.spotChecked) {
+            if (existing.deviceHash !== deviceHash && existing.hwHash !== hwHash) {
+              return logBlock(
+                `Spot-Check proxy blocked: Must verify from the original device (${existing.deviceHash}).`,
+                { matchedStudentId: existing.studentId, matchedStudentName: existing.name || '' }
+              );
+            }
+            await updateDoc(attRef, {
+              spotChecked: true,
+              spotCheckedAtMs: nowMs
+            });
+            safeVibrate([60, 40, 100]);
+            await setSessionLock(sess.code, {
+              sessionCode: sess.code,
+              course: sess.course || sess.code,
+              studentId: form.studentId,
+              name: existing.name || form.name,
+              faculty: existing.faculty || form.faculty,
+              timestampMs: existing.timestampMs || nowMs,
+              spotChecked: true
+            });
+            await applyStudentLockUI(sess.code, sess);
+            return showStudentFeedback(true, lang === 'ar'
+              ? `تم تأكيد الفحص المفاجئ بنجاح! أهلاً ${form.name}.`
+              : `Spot-Check Verified! You are confirmed in-class, ${form.name}.`);
+          }
+          return logBlock('This Student ID has already checked in for this session.');
+        }
+
+        // Layer 6: Build Record & Write Attendance + Device/HW Locks (preserve original hwLock owner!)
+        const flags = [];
+        if (hwFlagged) flags.push('Same Hardware / Incognito?');
+        if (activeExpiry - nowMs < 60000) flags.push('Last-Minute Check-in');
+
+        const record = {
+          sessionCode: sess.code,
+          name: form.name,
+          studentId: form.studentId,
+          email: '',
+          faculty: form.faculty,
+          deviceHash,
+          hwHash,
+          osType: deviceOsType,
+          deviceLabel: deviceModelLabel,
+          incognitoLikely: Boolean(incognitoLikely),
+          ip: effectiveIp,
+          timestampMs: nowMs,
+          spotChecked: Boolean(sess.spotCheckActive),
+          flags,
+          approved: flags.length === 0,
+          manuallyApproved: false
+        };
+
+        const lockPayload = {
+          sessionCode: sess.code,
+          studentId: form.studentId,
+          name: form.name,
+          deviceHash,
+          hwHash,
+          osType: deviceOsType,
+          deviceLabel: deviceModelLabel,
+          ip: effectiveIp,
+          timestampMs: nowMs
+        };
+
+        const writes = [
+          setDoc(attRef, record),
+          setDoc(devLockRef, lockPayload)
+        ];
+        // Only write hwLockRef if it does not already exist so the 1st (original) student remains recorded
+        if (!hwLockSnap.exists()) {
+          writes.push(setDoc(hwLockRef, lockPayload));
+        }
+        await Promise.all(writes);
+      } else {
+        // Offline / Local fallback
+        const sessionRecs = allAttendance.filter(a => a.sessionCode === sess.code);
+        const existingById = sessionRecs.find(a => a.studentId === form.studentId);
+        const existingByDevice = sessionRecs.find(a => a.deviceHash === deviceHash && a.studentId !== form.studentId);
+        const existingByHw = sessionRecs.find(a => a.hwHash === hwHash && a.studentId !== form.studentId);
+
+        if (existingByDevice) {
+          const gapSec = Math.max(0, Math.round((nowMs - (existingByDevice.timestampMs || nowMs)) / 1000));
+          return logBlock(`Proxy check-in blocked: Device already checked in ${existingByDevice.name} (#${existingByDevice.studentId}).`, { matchedStudentId: existingByDevice.studentId, matchedStudentName: existingByDevice.name, gapSec });
+        }
+        if (existingByHw && shouldBlockOnHwMatch(hwPolicy)) {
+          const gapSec = Math.max(0, Math.round((nowMs - (existingByHw.timestampMs || nowMs)) / 1000));
+          return logBlock(`Anti-Incognito Block: Same ${deviceModelLabel} already checked in ${existingByHw.name} (#${existingByHw.studentId}) +${formatTimeDelta(gapSec * 1000)} earlier.`, { matchedStudentId: existingByHw.studentId, matchedStudentName: existingByHw.name, gapSec });
+        }
+
+        if (existingById) {
+          if (sess.spotCheckActive && !existingById.spotChecked) {
+            existingById.spotChecked = true;
+            await setSessionLock(sess.code, { sessionCode: sess.code, studentId: form.studentId, name: form.name, faculty: form.faculty, timestampMs: nowMs, spotChecked: true });
+            if (lecturerUnlocked) renderAttendanceTable();
+            await applyStudentLockUI(sess.code, sess);
+            return showStudentFeedback(true, `Spot-Check Verified! You are confirmed in-class, ${form.name}.`);
+          }
+          return logBlock('This Student ID has already checked in for this session.');
+        }
+
+        const flags = [];
+        if (existingByHw) flags.push('Same Hardware / Incognito?');
+        if (activeExpiry - nowMs < 60000) flags.push('Last-Minute Check-in');
+
+        allAttendance.unshift({
+          docId: attDocId,
+          sessionCode: sess.code,
+          name: form.name,
+          studentId: form.studentId,
+          email: '',
+          faculty: form.faculty,
+          deviceHash,
+          hwHash,
+          osType: deviceOsType,
+          deviceLabel: deviceModelLabel,
+          incognitoLikely: Boolean(incognitoLikely),
+          ip: effectiveIp,
+          timestampMs: nowMs,
+          spotChecked: Boolean(sess.spotCheckActive),
+          flags,
+          approved: flags.length === 0,
+          manuallyApproved: false
+        });
+        if (lecturerUnlocked) renderAttendanceTable();
+      }
+
+      // Save student profile locally so future lectures auto-fill Name, ID, and Faculty
+      saveStudentProfile(form.name, form.studentId, form.faculty);
+      safeVibrate([60, 40, 100]);
+
+      // Persist local lock across localStorage + IndexedDB + Cookie and immediately show Receipt Card
+      await setSessionLock(sess.code, {
+        sessionCode: sess.code,
+        course: sess.course || sess.code,
+        studentId: form.studentId,
+        name: form.name,
+        faculty: form.faculty,
+        timestampMs: nowMs,
+        spotChecked: Boolean(sess.spotCheckActive)
+      });
+      await applyStudentLockUI(sess.code, sess);
+
+      showStudentFeedback(true, lang === 'ar'
+        ? `تم تسجيل حضورك بنجاح! أهلاً ${form.name} (${form.studentId}) • جلسة ${sess.code}.`
+        : `Attendance Recorded! Welcome, ${form.name} (${form.studentId}) • Session ${sess.code}.`);
+    }
+
+    function showStudentFeedback(ok, message) {
+      const el = $('studentFeedback');
+      el.classList.remove('hidden');
+      el.className = ok
+        ? 'rounded-2xl p-4 text-sm font-bold bg-[#5fd68a]/20 border border-[#5fd68a] text-[#0f7a3b] dark:text-[#5fd68a]'
+        : 'rounded-2xl p-4 text-sm font-bold bg-[#ff8d85]/20 border border-[#ff8d85] text-[#b3261e] dark:text-[#ff8d85]';
+      el.textContent = (ok ? '✓ ' : '✕ ') + message;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    /* =========================================================================
+       13. EVENT LISTENERS & BOOTSTRAP
+       ========================================================================= */
+    $('navLecturer').onclick = $('navLecturerMob').onclick = () => switchView('lecturer');
+    $('navStudent').onclick = $('navStudentMob').onclick = () => switchView('student');
+    $('btnLockLecturer').onclick = lockLecturerMode;
+
+    // PIN Modal events
+    $('btnSubmitPin').onclick = verifyLecturerPin;
+    $('btnCancelPin').onclick = closePinModal;
+    $('pinInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') verifyLecturerPin();
+      if (e.key === 'Escape') closePinModal();
+    });
+
+    // Discreet triple-click on brand logo opens Lecturer PIN modal
+    let logoClicks = 0;
+    let logoClickTimer = null;
+    $('brandLogo').onclick = () => {
+      if (lecturerUnlocked) return;
+      logoClicks++;
+      clearTimeout(logoClickTimer);
+      if (logoClicks >= 3) {
+        logoClicks = 0;
+        openPinModal();
+      } else {
+        logoClickTimer = setTimeout(() => { logoClicks = 0; }, 1200);
+      }
+    };
+
+    $('btnLang').onclick = () => applyLanguage(lang === 'en' ? 'ar' : 'en');
+    $('btnTheme').onclick = () => {
+      const isDark = document.documentElement.classList.toggle('dark');
+      $('iconSun').classList.toggle('hidden', !isDark);
+      $('iconMoon').classList.toggle('hidden', isDark);
+    };
+
+    $('btnStartEnd').onclick = toggleSession;
+    $('btnExtend').onclick = extendSession;
+    $('btnSpotCheck').onclick = toggleSpotCheck;
+    $('btnProjector').onclick = () => {
+      if (!lecturerUnlocked) return;
+      $('projectorModal').classList.remove('hidden');
+      requestScreenWakeLock();
+      if (activeSession) updateStaticQr(activeSession.code);
+      lastRenderedSecond = 0;
+      tickRotatingQr();
+    };
+    $('btnCloseProjector').onclick = () => $('projectorModal').classList.add('hidden');
+
+    // Re-acquire Wake Lock when lecturer switches back to tab while session is live
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && lecturerUnlocked && activeSession && activeSession.active) {
+        requestScreenWakeLock();
+      }
+    });
+
+    // Manual Add Student Modal (for dead battery / broken camera / no internet)
+    function openManualAddModal() {
+      if (!lecturerUnlocked) return;
+      if (!activeSession) return showToast(lang === 'ar' ? 'ابدأ أو اختر جلسة أولاً' : 'Start or select a session first', 'warn');
+      $('manualName').value = '';
+      $('manualId').value = '';
+      $('manualSpot').checked = Boolean(activeSession.spotCheckActive);
+      $('manualError').classList.add('hidden');
+      $('manualAddModal').classList.remove('hidden');
+      setTimeout(() => $('manualName').focus(), 50);
+    }
+
+    async function submitManualStudent() {
+      if (!lecturerUnlocked || !activeSession) return;
+      const name = $('manualName').value.trim();
+      const studentId = normalizeDigits($('manualId').value).replace(/\s+/g, '').trim();
+      const faculty = $('manualFaculty').value;
+      const spotChecked = $('manualSpot').checked;
+
+      if (!name || !studentId || !/^[a-zA-Z0-9_-]{2,20}$/.test(studentId)) {
+        $('manualError').textContent = lang === 'ar'
+          ? 'يرجى إدخال اسم الطالب ورقم جامعي صحيح.'
+          : 'Please enter a valid student name and alphanumeric Student ID.';
+        $('manualError').classList.remove('hidden');
+        return;
+      }
+
+      const nowMs = getServerNowMs();
+      const safeId = studentId.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const attDocId = `${activeSession.code}__${safeId}`;
+      const record = {
+        sessionCode: activeSession.code,
+        name,
+        studentId,
+        email: '',
+        faculty,
+        deviceHash: 'MANUAL-BY-LECTURER',
+        hwHash: '',
+        osType: 'manual',
+        deviceLabel: lang === 'ar' ? 'إدخال يدوي من المحاضر' : 'Manual Entry (Lecturer)',
+        incognitoLikely: false,
+        ip: detectedPublicIp,
+        timestampMs: nowMs,
+        spotChecked,
+        flags: [],
+        approved: true,
+        manuallyApproved: true
+      };
+
+      try {
+        if (db && currentUser) {
+          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'attendance', attDocId), record);
+        } else {
+          allAttendance = allAttendance.filter(a => a.docId !== attDocId);
+          allAttendance.unshift({ docId: attDocId, ...record });
+          renderAttendanceTable();
+        }
+        $('manualAddModal').classList.add('hidden');
+        showToast(lang === 'ar' ? `تمت إضافة ${name} يدوياً بنجاح.` : `Added ${name} (${studentId}) manually.`, 'ok');
+      } catch (err) {
+        console.error('Manual add error:', err);
+        $('manualError').textContent = lang === 'ar' ? 'فشل الحفظ، حاول مجدداً.' : 'Failed to save record.';
+        $('manualError').classList.remove('hidden');
+      }
+    }
+
+    $('btnManualAdd').onclick = openManualAddModal;
+    $('btnCancelManual').onclick = () => $('manualAddModal').classList.add('hidden');
+    $('btnSubmitManual').onclick = submitManualStudent;
+    $('manualId').addEventListener('keydown', (e) => { if (e.key === 'Enter') submitManualStudent(); });
+
+    $('btnCopyLink').onclick = () => {
+      const link = getJoinUrl(activeSession ? activeSession.code : 'DEMO');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).catch(() => {});
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = link;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      showToast(lang === 'ar' ? 'تم نسخ رابط الطالب!' : 'Student check-in link copied!', 'ok');
+    };
+
+    $('searchAtt').oninput = renderAttendanceTable;
+    $('filterFaculty').onchange = renderAttendanceTable;
+    $('btnExportXlsx').onclick = exportExcel;
+    $('btnExportCsv').onclick = exportCsv;
+
+    $('stSessionCode').oninput = () => {
+      clearTimeout(sessionCodeDebounce);
+      const normalized = normalizeDigits($('stSessionCode').value).toUpperCase();
+      if ($('stSessionCode').value !== normalized) $('stSessionCode').value = normalized;
+      const code = normalized.trim();
+      sessionCodeDebounce = setTimeout(() => {
+        watchStudentSession(code);
+        renderStudentStatus();
+      }, 300);
+    };
+    $('stId').oninput = () => {
+      const clean = normalizeDigits($('stId').value);
+      if ($('stId').value !== clean) $('stId').value = clean;
+    };
+    $('manualId').oninput = () => {
+      const clean = normalizeDigits($('manualId').value);
+      if ($('manualId').value !== clean) $('manualId').value = clean;
+    };
+    $('pinInput').oninput = () => {
+      const clean = normalizeDigits($('pinInput').value);
+      if ($('pinInput').value !== clean) $('pinInput').value = clean;
+    };
+    $('btnOpenCamera').onclick = startCameraScan;
+    $('btnSimCamera').onclick = simulateLiveScan;
+    $('btnCloseCam').onclick = stopCamera;
+    $('btnFlipCam').onclick = () => { useRearCamera = !useRearCamera; stopCamera(); startCameraScan(); };
+    $('btnCopyPageUrl').onclick = () => {
+      const link = window.location.href;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).catch(() => {});
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = link;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      showToast(lang === 'ar' ? 'تم نسخ الرابط! افتح متصفح Safari والصقه.' : 'Link copied! Open Safari and paste it.', 'ok');
+    };
+
+    // Demo Drawer (Lecturer Only)
+    $('btnDemoDrawer').onclick = () => { if (lecturerUnlocked) $('demoDrawer').classList.remove('hidden'); };
+    $('btnCloseDemo').onclick = () => $('demoDrawer').classList.add('hidden');
+    $('simNetWifi').onclick = () => {
+      simulatedNet = 'wifi';
+      $('simNetWifi').className = 'py-2 px-3 rounded-xl text-xs font-bold bg-[#6e1d2c] dark:bg-[#8f2639] text-white';
+      $('simNetMobile').className = 'py-2 px-3 rounded-xl text-xs font-semibold border border-[#e4e4e7] dark:border-[#26262b]';
+      renderStudentStatus();
+    };
+    $('simNetMobile').onclick = () => {
+      simulatedNet = 'mobile';
+      $('simNetMobile').className = 'py-2 px-3 rounded-xl text-xs font-bold bg-[#b3261e] text-white';
+      $('simNetWifi').className = 'py-2 px-3 rounded-xl text-xs font-semibold border border-[#e4e4e7] dark:border-[#26262b]';
+      renderStudentStatus();
+    };
+    $('btnTestReplay').onclick = simulateScreenshotReplay;
+    $('btnResetDevice').onclick = async () => {
+      if (!lecturerUnlocked) return;
+      await clearAllLocalLocksForDemo();
+      showToast(`Reset complete! New ID: ${deviceHash}`, 'info');
+    };
+
+    // Bootstrap on load
+    window.addEventListener('DOMContentLoaded', async () => {
+      await initDeviceIdentity();
+      updateInAppBrowserBanner();
+      detectPublicIp();
+      initFirebase();
+      updateStaticQr('READY');
+
+      // URL Routing:
+      // - Default & ?mode=student & ?session=XXXX -> Student-Only Mode (zero lecturer UI)
+      // - ?role=lecturer -> Prompt for Lecturer PIN or restore active tab session
+      const params = new URLSearchParams(window.location.search);
+      const qSession = params.get('session');
+      const qMode = params.get('mode');
+      const qRole = params.get('role');
+
+      // Auto-fill saved student details from previous lectures (editable until check-in)
+      const savedProfile = loadSavedStudentProfile();
+      if (savedProfile) {
+        if (savedProfile.name && !$('stName').value) $('stName').value = savedProfile.name;
+        if (savedProfile.studentId && !$('stId').value) $('stId').value = normalizeDigits(savedProfile.studentId);
+        if (savedProfile.faculty) $('stFaculty').value = savedProfile.faculty;
+      }
+
+      if (qSession) {
+        const cleanSess = normalizeDigits(qSession).toUpperCase();
+        $('stSessionCode').value = cleanSess;
+      }
+
+      let hasSessionUnlock = false;
+      try { hasSessionUnlock = sessionStorage.getItem('ksiu_lec_unlocked') === '1'; } catch (e) {}
+
+      if (qMode !== 'student' && (qRole === 'lecturer' || qMode === 'lecturer')) {
+        if (hasSessionUnlock) {
+          unlockLecturerMode(false);
+        } else {
+          switchView('student');
+          openPinModal();
+        }
+      } else if (qMode !== 'student' && !qSession && hasSessionUnlock) {
+        unlockLecturerMode(false);
+      } else {
+        switchView('student');
+      }
+
+      setInterval(tickRotatingQr, 100);
+    });
+  </script>
+</body>
+</html>
